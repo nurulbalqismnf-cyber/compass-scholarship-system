@@ -13,8 +13,26 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 # cosine_similarity measures how close two sets of numbers are
 from sklearn.metrics.pairwise import cosine_similarity
 
+# load environment variables from .env file
+from dotenv import load_dotenv 
+
+from pydantic import BaseModel  # used for data validation and serialization
+
+import os  # used to access environment variables
+
+# SCHOLARSHIP MANAGEMENT MODEL
+
+class Scholarship(BaseModel):
+    sponsor_ID: int
+    fund_amount: float
+    eligibility_criteria: str
+    scholarship_requirements: str
+
 # __________DATABASE & APP SETUP___________
-DATABASE_URL = "mysql+pymysql://root:@localhost:3306/compass_db"
+
+# load environment variables from .env file
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env")) 
+DATABASE_URL = os.getenv("DATABASE_URL")
 # Create a database engine to connect to the MySQL database
 engine = create_engine(DATABASE_URL)
 # Create a FastAPI app instance
@@ -140,4 +158,105 @@ def run_ai_matchmaking(student_id: int):
         raise
     except Exception as e:
         # catch any other unexpected errors and return a 500 error with the message
+        raise HTTPException(status_code=500, detail=str(e))
+
+# __________SCHOLARSHIP MANAGEMENT___________
+
+# GET: Retrieve all scholarships
+@app.get("/scholarships")
+def get_scholarships():
+    try:
+        #open connection to mysql database
+        with engine.connect() as connection:
+
+            # execute sql query to retrieve all scholarship records
+            result = connection.execute(text("SELECT * FROM SCHOLARSHIP"))
+
+            # convert retrieved records into list of dictionaries
+            # each dictionary represents one scholarship
+
+            scholarships = result.mappings().all()  # use mappings() to get dict-like rows
+
+            # return the list of scholarships as JSON
+            return {
+                "status": "Success",
+                "scholarships": scholarships
+            }
+
+    except Exception as e:
+        # if any error occurs, return a 500 error with the message
+        raise HTTPException(status_code=500, detail=str(e))
+
+# GET: Retrieve a specific scholarship by ID
+@app.get("/scholarships/{scholarship_id}")
+def get_scholarship(scholarship_id: int):
+    try:
+
+        # open a connection to the mysql database
+        with engine.connect() as connection:
+
+            # execute an sql query to retrieve the scholarship record by ID
+            result = connection.execute(
+                text("SELECT * FROM SCHOLARSHIP WHERE scholarship_ID = :id"),
+                {"id": scholarship_id}
+)
+
+            # fetch the first matching scholarship from record
+            scholarship = result.mappings().first() 
+
+            #retrieve the first matching scholarship record
+            if scholarship is None:
+                raise HTTPException(status_code=404, detail="Scholarship not found.")
+
+            # return the scholarship data 
+            return {
+                "status": "Success",
+                "scholarship": dict(scholarship)
+            }
+
+    except HTTPException:
+        # re-raise 404 errors without turning them into 500 errors
+        raise
+    except Exception as e:
+        # if any other error occurs, return a 500 error with the message
+        raise HTTPException(status_code=500, detail=str(e))
+
+# POST: Add a new scholarship to the database
+@app.post("/scholarships")
+def create_scholarship(scholarship: Scholarship):
+    try:
+        # open a connection to the mysql database
+        with engine.connect() as connection:
+
+            # execute an sql insert query to add a new scholarship
+            result = connection.execute(
+                text("""
+                    INSERT INTO SCHOLARSHIP
+                    (sponsor_ID, fund_amount, eligibility_criteria, scholarship_requirements)
+                    VALUES
+                    (:sponsor_ID, :fund_amount, :eligibility, :scholarship_requirements)
+                """),
+                {
+                    "sponsor_ID": scholarship.sponsor_ID,
+                    "fund_amount": scholarship.fund_amount,
+                    "eligibility": scholarship.eligibility_criteria,
+                    "scholarship_requirements": scholarship.scholarship_requirements
+                }
+            )
+
+            # save the changes permanently in the database
+            connection.commit()
+
+            # retrieve the automatically generated scholarship id
+            new_scholarship_id = result.lastrowid
+
+            # return a success message with the new scholarship id
+            return {
+                "status": "Success",
+                "message": "Scholarship created successfully.",
+                "scholarship_ID": new_scholarship_id
+            }
+
+    except Exception as e:
+        # if any error occurs, return a 500 error with the message
         raise HTTPException(status_code=500, detail=str(e))
