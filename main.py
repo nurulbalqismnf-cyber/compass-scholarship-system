@@ -217,15 +217,16 @@ def get_scholarship(scholarship_id: int):
     except HTTPException:
         # re-raise 404 errors without turning them into 500 errors
         raise
+
     except Exception as e:
         # if any other error occurs, return a 500 error with the message
         raise HTTPException(status_code=500, detail=str(e))
 
 # POST: Add a new scholarship to the database
+
 @app.post("/scholarships")
 def create_scholarship(scholarship: Scholarship):
     try:
-        # open a connection to the mysql database
         with engine.connect() as connection:
 
             # execute an sql insert query to add a new scholarship
@@ -244,13 +245,11 @@ def create_scholarship(scholarship: Scholarship):
                 }
             )
 
-            # save the changes permanently in the database
             connection.commit()
 
             # retrieve the automatically generated scholarship id
             new_scholarship_id = result.lastrowid
 
-            # return a success message with the new scholarship id
             return {
                 "status": "Success",
                 "message": "Scholarship created successfully.",
@@ -258,5 +257,86 @@ def create_scholarship(scholarship: Scholarship):
             }
 
     except Exception as e:
-        # if any error occurs, return a 500 error with the message
+        raise HTTPException(status_code=500, detail=str(e))
+
+# PUT: Update an existing scholarship in the database
+
+@app.put("/scholarships/{scholarship_id}")
+def update_scholarship(scholarship_id: int, scholarship: Scholarship):
+    try:
+       
+        with engine.connect() as connection:
+
+            # check whether the scholarship exists
+            result = connection.execute( 
+                     text("SELECT * FROM SCHOLARSHIP WHERE scholarship_ID = :id"), {"id": scholarship_id})
+
+            # check if any rows were affected 
+            if result.fetchone() is None:
+                raise HTTPException(status_code=404, detail="Scholarship not found.")
+
+            # update the scholarship information
+            connection.execute(
+                text("""
+                    UPDATE SCHOLARSHIP
+                    SET sponsor_ID = :sponsor_ID,
+                        fund_amount = :fund_amount,
+                        eligibility_criteria = :eligibility,
+                        scholarship_requirements = :scholarship_requirements
+                    WHERE scholarship_ID = :id
+                """),
+                {
+                    "id": scholarship_id,
+                    "sponsor_ID": scholarship.sponsor_ID,
+                    "fund_amount": scholarship.fund_amount,
+                    "eligibility": scholarship.eligibility_criteria,
+                    "scholarship_requirements": scholarship.scholarship_requirements,
+                }
+            )
+
+            connection.commit()
+
+            return {
+                "status": "Success",
+                "message": "Scholarship updated successfully!"
+            }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+# DELETE: Remove an existing scholarship from the database
+@app.delete("/scholarships/{scholarship_id}")
+def delete_scholarship(scholarship_id: int):
+    try:
+        with engine.connect() as connection:
+
+            # check whether the scholarship exists
+            result = connection.execute(
+                text("SELECT * FROM SCHOLARSHIP WHERE scholarship_ID = :id"),
+                {"id": scholarship_id}
+            )
+
+            if result.fetchone() is None:
+                raise HTTPException(status_code=404, detail="Scholarship not found.")
+
+            # delete the scholarship
+            connection.execute(
+                text("DELETE FROM SCHOLARSHIP WHERE scholarship_ID = :id"),
+                {"id": scholarship_id}
+            )
+
+            connection.commit()
+
+            return {
+                "status": "Success",
+                "message": "Scholarship deleted successfully!"
+            }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
