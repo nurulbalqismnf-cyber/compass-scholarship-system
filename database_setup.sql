@@ -1,11 +1,16 @@
-CREATE DATABASE compass_db;
+CREATE DATABASE IF NOT EXISTS compass_db;
 USE compass_db;
 
 CREATE TABLE STUDENT (
     student_ID INT AUTO_INCREMENT PRIMARY KEY,
     student_name VARCHAR(255) NOT NULL,
     academic_record TEXT,
-    financial_information TEXT
+    financial_information TEXT,
+    cgpa DECIMAL(3, 2),
+    household_income DECIMAL(10, 2),
+    skills TEXT,
+    extracurricular TEXT,
+    experience TEXT
 );
 
 CREATE TABLE SPONSORS (
@@ -21,26 +26,33 @@ CREATE TABLE SCHOLARSHIP (
     fund_amount DECIMAL(10, 2),
     eligibility_criteria TEXT,
     scholarship_requirements TEXT,
+    min_cgpa DECIMAL(3, 2) NULL,
+    max_household_income DECIMAL(10, 2) NULL,
+    weight_academic DECIMAL(3, 2) DEFAULT 0.25,
+    weight_skills DECIMAL(3, 2) DEFAULT 0.25,
+    weight_extracurricular DECIMAL(3, 2) DEFAULT 0.25,
+    weight_experience DECIMAL(3, 2) DEFAULT 0.25,
     FOREIGN KEY (sponsor_ID) REFERENCES SPONSORS(sponsor_ID) ON DELETE CASCADE
-);
-
-CREATE TABLE APPLICATION (
-    application_ID INT AUTO_INCREMENT PRIMARY KEY,
-    student_ID INT,
-    scholarship_ID INT,
-    submission_date DATE,
-    document_checklist_status VARCHAR(50),
-    tracking_status VARCHAR(50),
-    FOREIGN KEY (student_ID) REFERENCES STUDENT(student_ID) ON DELETE CASCADE,
-    FOREIGN KEY (scholarship_ID) REFERENCES SCHOLARSHIP(scholarship_ID) ON DELETE CASCADE
 );
 
 CREATE TABLE MATCHMAKING (
     match_ID INT AUTO_INCREMENT PRIMARY KEY,
-    student_ID INT,
-    scholarship_ID INT,
+    student_ID INT NOT NULL,
+    scholarship_ID INT NOT NULL,
     TF_IDF_score DECIMAL(5, 4),
     ranked_position INT,
+    UNIQUE (student_ID, scholarship_ID),
+    FOREIGN KEY (student_ID) REFERENCES STUDENT(student_ID) ON DELETE CASCADE,
+    FOREIGN KEY (scholarship_ID) REFERENCES SCHOLARSHIP(scholarship_ID) ON DELETE CASCADE
+);
+
+CREATE TABLE APPLICATION (
+    application_ID INT AUTO_INCREMENT PRIMARY KEY,
+    student_ID INT NOT NULL,
+    scholarship_ID INT NOT NULL,
+    submission_date DATETIME,
+    document_checklist_status VARCHAR(50),
+    tracking_status VARCHAR(50) DEFAULT 'Pending',
     FOREIGN KEY (student_ID) REFERENCES STUDENT(student_ID) ON DELETE CASCADE,
     FOREIGN KEY (scholarship_ID) REFERENCES SCHOLARSHIP(scholarship_ID) ON DELETE CASCADE
 );
