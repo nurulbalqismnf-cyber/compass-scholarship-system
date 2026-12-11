@@ -31,7 +31,7 @@ class Scholarship(BaseModel):
 # __________DATABASE & APP SETUP___________
 
 # load environment variables from .env file
-load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env")) 
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"), override=True)
 DATABASE_URL = os.getenv("DATABASE_URL")
 # Create a database engine to connect to the MySQL database
 engine = create_engine(DATABASE_URL)
