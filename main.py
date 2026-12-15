@@ -18,6 +18,8 @@ from dotenv import load_dotenv
 
 from pydantic import BaseModel  # used for data validation and serialization
 
+from typing import Optional
+
 import os  # used to access environment variables
 
 # SCHOLARSHIP MANAGEMENT MODEL
@@ -27,6 +29,31 @@ class Scholarship(BaseModel):
     fund_amount: float
     eligibility_criteria: str
     scholarship_requirements: str
+    min_cgpa: Optional[float] = None
+    max_household_income: Optional[float] = None
+    weight_academic: float = 0.25
+    weight_skills: float = 0.25
+    weight_extracurricular: float = 0.25
+    weight_experience: float = 0.25
+
+    def scholarship_params(s: Scholarship) -> dict:
+        total = (s.weight_academic + s.weight_skills + s.weight_extracurricular + s.weight_experience)
+        if abs(total - 1.0) > 0.01:
+            raise HTTPException(status_code = 400,
+                                detail = "Weights must add up to 1.0 (100%)")
+
+        return {
+            "sponsor_ID" : s.sponsor_ID,
+            "fund_amount" : s.fund_amount,
+            "eligibility" : s.eligibility_criteria,
+            "requirements" : s.scholarship_requirements,
+            "min_cgpa" : s.min_cgpa,
+            "max_income" : s.max_household_income,
+            "w_acad" : s.weight_academic,
+            "w_skills" : s.weight.skills,
+            "w_extra" : s.weight_extracurricular,
+            "w_exp" : s.weight_experience,
+        }
 
 # __________DATABASE & APP SETUP___________
 
