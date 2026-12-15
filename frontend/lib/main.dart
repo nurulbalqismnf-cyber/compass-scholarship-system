@@ -490,7 +490,7 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
                 },
                 child: applicationCard(
                   application['name'],
-                 application['organization'],
+                  application['organization'],
                   application['status'],
                   application['color'] ?? const Color(0xFF4355B9),
                   application['progress'],
