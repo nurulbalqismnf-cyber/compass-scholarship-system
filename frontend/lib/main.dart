@@ -32,8 +32,104 @@ class CompassApp extends StatelessWidget {
   }
 }
 
-class MyApplicationsPage extends StatelessWidget {
+class MyApplicationsPage extends StatefulWidget {
   const MyApplicationsPage({super.key});
+
+  @override
+  State<MyApplicationsPage> createState() =>
+      _MyApplicationsPageState();
+}
+
+class _MyApplicationsPageState extends State<MyApplicationsPage> {
+  String selectedStatus = 'All';
+
+  final List<Map<String, dynamic>> applications = [
+    {
+      'name': 'JPA Scholarship',
+      'organization': 'Jabatan Perkhidmatan Awam',
+      'status': 'In review',
+      'color': const Color(0xFFD97706),
+      'progress': 0.65,
+      'documents': '3 of 4 documents',
+      'deadline': '20 Dec 2026',
+    },
+    {
+      'name': 'Yayasan Khazanah',
+      'organization': 'Khazanah Nasional',
+      'status': 'Submitted',
+      'color': const Color(0xFF4355B9),
+      'progress': 0.40,
+      'documents': '4 of 4 documents',
+      'deadline': '28 Dec 2026',
+    },
+    {
+      'name': 'PETRONAS Scholarship',
+      'organization': 'PETRONAS',
+      'status': 'Approved',
+      'color': const Color(0xFF0DAB9B), 
+      'progress': 1.0,
+      'documents': '4 of 4 documents',
+      'deadline': 'Completed',
+    },
+  ];
+
+  List<Map<String, dynamic>> get filteredApplications {
+    if (selectedStatus == 'All') {
+      return applications;
+    }
+
+    return applications.where((application) {
+      return application['status'] == selectedStatus;
+    }).toList();
+  }
+
+  final List<String> statuses = [
+    'All',
+    'Submitted',
+    'In review',
+    'Approved',
+    'Rejected',
+  ];
+  
+  Widget statusFilter() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: statuses.map((status) {
+          final isSelected = selectedStatus == status;
+
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(status),
+              selected: isSelected,
+              showCheckmark: false,
+              selectedColor: const Color(0xFF4355B9),
+              backgroundColor: Colors.white,
+              labelStyle: TextStyle(
+                color: isSelected
+                    ? Colors.white
+                    : const Color(0xFF7D8799),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              side: const BorderSide(
+                color: Color(0xFFE5E7EB),
+              ),
+              onSelected: (value) {
+                setState(() {
+                  selectedStatus = status;
+                });
+              },
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
 
   Widget summaryCard(
     String count,
@@ -82,7 +178,7 @@ class MyApplicationsPage extends StatelessWidget {
     String name,
     String organization,
     String status,
-    Color statusColor,
+    Color color,
     double progress,
     String documents,
     String deadline,
@@ -142,13 +238,13 @@ class MyApplicationsPage extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
+                  color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   status,
                   style: TextStyle(
-                    color: statusColor,
+                    color: color,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
@@ -213,6 +309,13 @@ class MyApplicationsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {},
+        backgroundColor: const Color(0xFF4355B9),
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add),
+        label: const Text('New application'),
+      ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: 2,
         type: BottomNavigationBarType.fixed,
@@ -331,35 +434,33 @@ class MyApplicationsPage extends StatelessWidget {
 
             const SizedBox(height: 16),
 
-            applicationCard(
-              'JPA Scholarship',
-              'Jabatan Perkhidmatan Awam',
-              'In review',
-              const Color(0xFFD97706),
-              0.65,
-              '3 of 4 documents',
-              '20 Dec 2026',
-            ),
+            statusFilter(),
 
-            applicationCard(
-              'Yayasan Khazanah',
-              'Khazanah Nasional',
-              'Submitted',
-              const Color(0xFF4355B9),
-              0.40,
-              '4 of 4 documents',
-              '28 Dec 2026',
-            ),
+            const SizedBox(height: 16),
 
-            applicationCard(
-              'PETRONAS Scholarship',
-              'PETRONAS',
-              'Approved',
-              const Color(0xFF0DAB9B),
-              1.0,
-              '4 of 4 documents',
-              'Completed',
-            ),
+            if (filteredApplications.isEmpty)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(30),
+                  child: Text(
+                    'No applications found.',
+                    style: TextStyle(
+                      color: Color(0xFF7D8799),
+                    ),
+                  ),
+                ),
+              ),
+            ...filteredApplications.map((application) {
+              return applicationCard(
+                application['name'],
+                application['organization'],
+                application['status'],
+                application['color'],
+                application['progress'],
+                application['documents'],
+                application['deadline'],
+              );
+            }),
           ],
         ),
       ),
