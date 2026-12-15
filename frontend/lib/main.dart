@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 
 void main() {
   runApp(const CompassApp());
@@ -310,7 +311,28 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {},
+        onPressed: () async {
+          final result = await Navigator.push<Map<String, dynamic>>(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const NewApplicationPage(),
+            ),
+          );
+
+          if (result != null && mounted) {
+            setState(() {
+              applications.insert(0, result);
+              selectedStatus = 'All';
+            });
+
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Application submitted successfully!'),
+                backgroundColor: Color(0xFF0DAB9B),
+              ),
+            );
+          }
+        },
         backgroundColor: const Color(0xFF4355B9),
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
@@ -400,21 +422,25 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
             Row(
               children: [
                 summaryCard(
-                  '5',
+                  applications.length.toString(),
                   'Applied',
                   Icons.description_outlined,
                   const Color(0xFF4355B9),
                 ),
                 const SizedBox(width: 10),
                 summaryCard(
-                  '2',
+                  applications.where((a) =>
+                    a['status'] == 'In review'
+                  ).length.toString(),
                   'In review',
                   Icons.access_time,
                   const Color(0xFFD97706),
                 ),
                 const SizedBox(width: 10),
                 summaryCard(
-                  '1',
+                  applications.where((a) =>
+                    a['status'] == 'Approved'
+                  ).length.toString(),
                   'Approved',
                   Icons.check_circle_outline,
                   const Color(0xFF0DAB9B),
@@ -451,16 +477,729 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
                 ),
               ),
             ...filteredApplications.map((application) {
-              return applicationCard(
-                application['name'],
-                application['organization'],
-                application['status'],
-                application['color'],
-                application['progress'],
-                application['documents'],
-                application['deadline'],
+              return GestureDetector(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ApplicationDetailsPage(
+                        application: application,
+                      ),
+                    ),
+                  );
+                },
+                child: applicationCard(
+                  application['name'],
+                 application['organization'],
+                  application['status'],
+                  application['color'] ?? const Color(0xFF4355B9),
+                  application['progress'],
+                  application['documents'],
+                  application['deadline'],
+                ),
               );
             }),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class NewApplicationPage extends StatefulWidget {
+  const NewApplicationPage({super.key});
+
+  @override
+  State<NewApplicationPage> createState() =>
+      _NewApplicationPageState();
+}
+
+class _NewApplicationPageState extends State<NewApplicationPage> {
+
+  final _formKey = GlobalKey<FormState>();
+
+  String? selectedScholarship;
+
+  final Map<String, PlatformFile?> documents = {
+    'Student Identification': null,
+    'Academic Transcript': null,
+    'Proof of Income': null,
+    'Bank Statement': null,
+  };
+
+  final nameController = TextEditingController();
+  final studentIdController = TextEditingController();
+  final emailController = TextEditingController();
+  final cgpaController = TextEditingController();
+
+  final List<String> scholarships = [
+    'JPA Scholarship',
+    'Yayasan Khazanah',
+    'PETRONAS Scholarship',
+  ];
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    studentIdController.dispose();
+    emailController.dispose();
+    cgpaController.dispose();
+    super.dispose();
+  }
+
+  Future<void> pickDocument(String documentType) async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+    );
+
+    if (result != null && result.isNotEmpty && mounted) {
+      setState(() {
+        documents[documentType] = result.first;
+      });
+    }
+  }
+
+  Widget documentUpload(String title) {
+    final file = documents[title];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFFE5E7EB),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            file != null
+                ? Icons.check_circle
+                : Icons.description_outlined,
+            color: file != null
+                ? const Color(0xFF0DAB9B)
+                : const Color(0xFF4355B9),
+          ),
+          const SizedBox(width: 12),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF172448),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  file?.name ?? 'PDF, JPG or PNG',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF7D8799),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          IconButton(
+            onPressed: () => pickDocument(title),
+            icon: Icon(
+              file != null
+                  ? Icons.edit_outlined
+                  : Icons.upload_file,
+              color: const Color(0xFF4355B9),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget inputField(
+    String label,
+    String hint,
+    TextEditingController controller, {
+    TextInputType keyboardType = TextInputType.text,
+    }) {
+      return Padding(
+       padding: const EdgeInsets.only(bottom: 18), 
+       child: TextFormField(
+        controller: controller,
+        keyboardType: keyboardType,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(
+              color: Color(0xFFE5E7EB),
+            ),
+          ),
+        ),
+        validator: (value) {
+          if (value == null || value.isEmpty) {
+            return 'Please enter $label';
+          }
+          return null;
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('New Application'),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Apply for a scholarship',
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF172448),
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              const Text(
+                'Complete your information and upload '
+                'the required documents.',
+                style: TextStyle(
+                  color: Color(0xFF7D8799),
+                  height: 1.5,
+                ),
+              ),
+
+              const SizedBox(height: 28),
+
+              const Text(
+                'Scholarship Selection',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF172448),
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              DropdownButtonFormField<String>(
+                initialValue: selectedScholarship,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Select scholarship',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                items: scholarships.map((scholarship) {
+                  return DropdownMenuItem(
+                    value: scholarship,
+                    child: Text(scholarship),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  setState(() {
+                    selectedScholarship = value;
+                  });
+                },
+                validator: (value) {
+                  if (value == null) {
+                    return 'Please select a scholarship';
+                  }
+                  return null;
+                },
+              ),
+
+              const SizedBox(height: 28),
+
+              const Text(
+                'Student Information',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF172448),
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              inputField(
+                'Full Name',
+                'Enter your full name',
+                nameController,
+              ),
+
+              inputField(
+                'Student ID',
+                'Enter your student ID',
+                studentIdController,
+              ),
+
+              inputField(
+                'Email Address',
+                'Enter your email',
+                emailController,
+                keyboardType: TextInputType.emailAddress,
+              ),
+
+              inputField(
+                'CGPA',
+                'Enter your CGPA',
+                cgpaController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              const Text(
+                'Required Documents',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF172448),
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              const Text(
+                'Upload the required supporting documents.',
+                style: TextStyle(
+                  color: Color(0xFF7D8799),
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              ...documents.keys.map(
+                (title) => documentUpload(title),
+              ),
+              const SizedBox(height: 24),
+
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4355B9),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () async {
+                    if (!_formKey.currentState!.validate()) {
+                      return;
+                    }
+
+                    if (documents.values.any((file) => file == null)) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Please upload all required documents.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+
+                    final result = await Navigator.push<Map<String, dynamic>>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => ApplicationReviewPage(
+                          scholarship: selectedScholarship!,
+                          name: nameController.text,
+                          studentId: studentIdController.text,
+                          email: emailController.text,
+                          cgpa: cgpaController.text,
+                          documents: documents,
+                        ),
+                      ),
+                    );
+
+                    if (result != null && mounted) {
+                      Navigator.pop(context, result);
+                    }
+                  },
+                  child: const Text(
+                    'Continue',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ApplicationReviewPage extends StatelessWidget {
+  final String scholarship;
+  final String name;
+  final String studentId;
+  final String email;
+  final String cgpa;
+  final Map<String, PlatformFile?> documents;
+
+  const ApplicationReviewPage({
+    super.key,
+    required this.scholarship,
+    required this.name,
+    required this.studentId,
+    required this.email,
+    required this.cgpa,
+    required this.documents,
+  });
+
+  Widget reviewItem(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF7D8799),
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Color(0xFF172448),
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Review Application'),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Review your application',
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF172448),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Please verify your information before submitting.',
+              style: TextStyle(
+                color: Color(0xFF7D8799),
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: const Color(0xFFE5E7EB),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  reviewItem('Scholarship', scholarship),
+                  reviewItem('Full Name', name),
+                  reviewItem('Student ID', studentId),
+                  reviewItem('Email Address', email),
+                  reviewItem('CGPA', cgpa),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            const Text(
+              'Uploaded Documents',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF172448),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            ...documents.entries.map((entry) {
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.check_circle,
+                  color: Color(0xFF0DAB9B),
+                ),
+                title: Text(entry.key),
+                subtitle: Text(
+                  entry.value?.name ?? 'Not uploaded',
+                ),
+              );
+            }),
+            const SizedBox(height: 24),
+
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4355B9),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () {
+                  showDialog(
+                    context: context,
+                    builder: (dialogContext) {
+                      return AlertDialog(
+                        title: const Text('Confirm Submission'),
+                        content: const Text(
+                          'Are you sure you want to submit this application?',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(dialogContext);
+                            },
+                            child: const Text('Cancel'),
+                          ),
+                          ElevatedButton(
+                            onPressed: () {
+                              Navigator.pop(dialogContext);
+
+                              final newApplication = <String, dynamic>{
+                                'name': scholarship,
+                                'organization': 'Scholarship Provider',
+                                'status': 'Submitted',
+                                'color': const Color(0xFF4355B9),
+                                'progress': 0.40,
+                                'documents': '${documents.values.where((file) => file != null).length} of ${documents.length} documents',
+                                'deadline': 'Not available',
+                                'studentName': name,
+                                'studentId': studentId,
+                                'email': email,
+                                'cgpa': cgpa,
+                                'uploadedDocuments': documents.map(
+                                  (key, value) => MapEntry(key, value?.name),
+                                ),
+                              };
+
+                              Navigator.pop(context, newApplication);
+                            },
+                            child: const Text('Confirm'),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+                child: const Text(
+                  'Submit Application',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ApplicationDetailsPage extends StatelessWidget {
+  final Map<String, dynamic> application;
+
+  const ApplicationDetailsPage({
+    super.key,
+    required this.application,
+  });
+
+  Widget detailItem(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              color: Color(0xFF7D8799),
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF172448),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final uploadedDocuments =
+        application['uploadedDocuments'] as Map?;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Application Details'),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              application['name'],
+              style: const TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF172448),
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
+            Text(
+              application['organization'],
+              style: const TextStyle(
+                color: Color(0xFF7D8799),
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: const Color(0xFFE5E7EB),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  detailItem(
+                    'Application Status',
+                    application['status'],
+                  ),
+                  detailItem(
+                    'Full Name',
+                    application['studentName'] ?? 'Not available',
+                  ),
+                  detailItem(
+                    'Student ID',
+                    application['studentId'] ?? 'Not available',
+                  ),
+                  detailItem(
+                    'Email Address',
+                    application['email'] ?? 'Not available',
+                  ),
+                  detailItem(
+                    'CGPA',
+                    application['cgpa'] ?? 'Not available',
+                  ),
+                  detailItem(
+                    'Deadline',
+                    application['deadline'] ?? 'Not available',
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            const Text(
+              'Uploaded Documents',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF172448),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            if (uploadedDocuments == null ||
+                uploadedDocuments.isEmpty)
+              const Text('No document details available.')
+            else
+              ...uploadedDocuments.entries.map((entry) {
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.description_outlined,
+                    color: Color(0xFF0DAB9B),
+                  ),
+                  title: Text(entry.key.toString()),
+                  subtitle: Text(
+                    entry.value?.toString() ?? 'Not uploaded',
+                  ),
+                );
+              }),
           ],
         ),
       ),
