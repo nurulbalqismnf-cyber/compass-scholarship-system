@@ -1,4 +1,6 @@
 from matching import recommend_for_student
+from typing import Optional
+from datetime import date
 
 # FastAPI builds the web API; HTTPException is used to handle errors in the API.
 from fastapi import FastAPI, HTTPException
@@ -28,9 +30,11 @@ import os  # used to access environment variables
 
 class Scholarship(BaseModel):
     sponsor_ID: int
+    title: str
     fund_amount: float
     eligibility_criteria: str
     scholarship_requirements: str
+    deadline: Optional[date] = None
     min_cgpa: Optional[float] = None
     max_household_income: Optional[float] = None
     weight_academic: float = 0.25
@@ -38,24 +42,19 @@ class Scholarship(BaseModel):
     weight_extracurricular: float = 0.25
     weight_experience: float = 0.25
 
-    def scholarship_params(s: Scholarship) -> dict:
-        total = (s.weight_academic + s.weight_skills + s.weight_extracurricular + s.weight_experience)
-        if abs(total - 1.0) > 0.01:
-            raise HTTPException(status_code = 400,
-                                detail = "Weights must add up to 1.0 (100%)")
 
-        return {
-            "sponsor_ID" : s.sponsor_ID,
-            "fund_amount" : s.fund_amount,
-            "eligibility" : s.eligibility_criteria,
-            "requirements" : s.scholarship_requirements,
-            "min_cgpa" : s.min_cgpa,
-            "max_income" : s.max_household_income,
-            "w_acad" : s.weight_academic,
-            "w_skills" : s.weight.skills,
-            "w_extra" : s.weight_extracurricular,
-            "w_exp" : s.weight_experience,
-        }
+def scholarship_params(s: Scholarship) -> dict:
+    total = (s.weight_academic + s.weight_skills
+             + s.weight_extracurricular + s.weight_experience)
+    if abs(total - 1.0) > 0.01:
+        raise HTTPException(status_code=400, detail="Weights must add up to 1.0 (100%)")
+    return {
+        "sponsor_ID": s.sponsor_ID, "title": s.title, "fund_amount": s.fund_amount,
+        "eligibility": s.eligibility_criteria, "requirements": s.scholarship_requirements,
+        "deadline": s.deadline, "min_cgpa": s.min_cgpa, "max_income": s.max_household_income,
+        "w_acad": s.weight_academic, "w_skills": s.weight_skills,
+        "w_extra": s.weight_extracurricular, "w_exp": s.weight_experience,
+    }
 
 # __________DATABASE & APP SETUP___________
 
@@ -281,46 +280,27 @@ def create_scholarship(scholarship: Scholarship):
 @app.put("/scholarships/{scholarship_id}")
 def update_scholarship(scholarship_id: int, scholarship: Scholarship):
     try:
-       
+        params = scholarship_params(scholarship)
+        params["id"] = scholarship_id
         with engine.connect() as connection:
-
-            # check whether the scholarship exists
-            result = connection.execute( 
-                     text("SELECT * FROM SCHOLARSHIP WHERE scholarship_ID = :id"), {"id": scholarship_id})
-
-            # check if any rows were affected 
-            if result.fetchone() is None:
+            exists = connection.execute(
+                text("SELECT 1 FROM SCHOLARSHIP WHERE scholarship_ID = :id"),
+                {"id": scholarship_id}).fetchone()
+            if exists is None:
                 raise HTTPException(status_code=404, detail="Scholarship not found.")
-
-            # update the scholarship information
-            connection.execute(
-                text("""
-                    UPDATE SCHOLARSHIP
-                    SET sponsor_ID = :sponsor_ID,
-                        fund_amount = :fund_amount,
-                        eligibility_criteria = :eligibility,
-                        scholarship_requirements = :scholarship_requirements
-                    WHERE scholarship_ID = :id
-                """),
-                {
-                    "id": scholarship_id,
-                    "sponsor_ID": scholarship.sponsor_ID,
-                    "fund_amount": scholarship.fund_amount,
-                    "eligibility": scholarship.eligibility_criteria,
-                    "scholarship_requirements": scholarship.scholarship_requirements,
-                }
-            )
-
+            connection.execute(text("""
+                UPDATE SCHOLARSHIP
+                SET sponsor_ID = :sponsor_ID, title = :title, fund_amount = :fund_amount,
+                    eligibility_criteria = :eligibility, scholarship_requirements = :requirements,
+                    deadline = :deadline, min_cgpa = :min_cgpa, max_household_income = :max_income,
+                    weight_academic = :w_acad, weight_skills = :w_skills,
+                    weight_extracurricular = :w_extra, weight_experience = :w_exp
+                WHERE scholarship_ID = :id
+            """), params)
             connection.commit()
-
-            return {
-                "status": "Success",
-                "message": "Scholarship updated successfully!"
-            }
-
+            return {"status": "Success", "message": "Scholarship updated successfully!"}
     except HTTPException:
         raise
-
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -357,3 +337,23 @@ def delete_scholarship(scholarship_id: int):
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/scholarships/{scholarship_id}/ranked-applicants")
+    def get_ranked_applicants(scholarship_id: int):
+        try:
+            with engine.connect() as connection:
+                rows = connection.execute(text("""
+                    SELECT a.application_ID, a.student_ID, s.student_name,
+                        m.TF_IDF_score, a.tracking_status
+                    FROM APPLICATION a
+                    JOIN MATCHMAKING m ON m.student_ID = a.student_ID
+                                    AND m.scholarship_ID = a.scholarship_ID
+                    JOIN STUDENT s ON s.student_ID = a.student_ID
+                    WHERE a.scholarship_ID = :id
+                    ORDER BY m.TF_IDF_score DESC
+                """), {"id": scholarship_id}).mappings().all()
+                return {"status": "Success",
+                        "applicants": [{**dict(r), "match_percentage": round(float(r["TF_IDF_score"]) * 100, 1)}
+                                    for r in rows]}
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
