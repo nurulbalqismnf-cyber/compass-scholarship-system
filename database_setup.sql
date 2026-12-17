@@ -26,6 +26,8 @@ CREATE TABLE SCHOLARSHIP (
     fund_amount DECIMAL(10, 2),
     eligibility_criteria TEXT,
     scholarship_requirements TEXT,
+    title VARCHAR(255),
+    deadline DATE NULL,
     min_cgpa DECIMAL(3, 2) NULL,
     max_household_income DECIMAL(10, 2) NULL,
     weight_academic DECIMAL(3, 2) DEFAULT 0.25,

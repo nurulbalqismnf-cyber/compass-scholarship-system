@@ -92,7 +92,7 @@ def _f(x):
 # __________AI MATCHING ENDPOINT___________
 @app.post("/matchmaking/{student_id}")
 def run_ai_matchmaking(student_id: int):
-    try: 
+    try:
         # engine.begin() commits automatically and rolls back if anything fails
         with engine.begin() as connection:
             s = connection.execute(text("""
@@ -115,7 +115,8 @@ def run_ai_matchmaking(student_id: int):
             }
 
             rows = connection.execute(text("""
-                SELECT scholarship_ID, eligibility_criteria, scholarship_requirements,
+                SELECT scholarship_ID, title, fund_amount, deadline,
+                       eligibility_criteria, scholarship_requirements,
                        min_cgpa, max_household_income, weight_academic, weight_skills,
                        weight_extracurricular, weight_experience
                 FROM SCHOLARSHIP
@@ -123,6 +124,9 @@ def run_ai_matchmaking(student_id: int):
 
             if not rows:
                 raise HTTPException(status_code=404, detail="No scholarships found")
+
+            # look up each scholarship's display details by ID
+            info = {r["scholarship_ID"]: r for r in rows}
 
             scholarships = [{
                 "id": r["scholarship_ID"],
@@ -138,10 +142,6 @@ def run_ai_matchmaking(student_id: int):
             } for r in rows]
 
             results = recommend_for_student(student, scholarships)
-            results = recommend_for_student(student, scholarships)
-            results.sort(key=lambda r: r["match_percentage"], reverse=True)
-            for i, r in enumerate(results, start=1):
-                r["ranked_position"] = i
 
             connection.execute(text("DELETE FROM MATCHMAKING WHERE student_ID = :sid"),
                                {"sid": student_id})
@@ -153,15 +153,23 @@ def run_ai_matchmaking(student_id: int):
                        "score": round(r["match_percentage"] / 100, 4),
                        "rank": r["ranked_position"]})
 
+            matches = []
+            for r in results:
+                d = info[r["scholarship_id"]]
+                matches.append({
+                    "ranked_position": r["ranked_position"],
+                    "scholarship_ID": r["scholarship_id"],
+                    "title": d["title"],
+                    "fund_amount": _f(d["fund_amount"]),
+                    "deadline": str(d["deadline"]) if d["deadline"] else None,
+                    "match_percentage": r["match_percentage"],
+                    "breakdown": r["breakdown"],
+                })
+
             return {
                 "student_ID": student_id,
                 "student_name": s["student_name"],
-                "matches": [{
-                    "ranked_position": r["ranked_position"],
-                    "scholarship_ID": r["scholarship_id"],
-                    "match_percentage": r["match_percentage"],
-                    "breakdown": r["breakdown"],
-                } for r in results],
+                "matches": matches,
             }
     except HTTPException:
         raise
