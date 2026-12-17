@@ -48,7 +48,7 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
     {
       'name': 'JPA Scholarship',
       'organization': 'Jabatan Perkhidmatan Awam',
-      'status': 'In review',
+      'status': 'In Review',
       'color': const Color(0xFFD97706),
       'progress': 0.65,
       'documents': '3 of 4 documents',
@@ -87,7 +87,7 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
   final List<String> statuses = [
     'All',
     'Submitted',
-    'In review',
+    'In Review',
     'Approved',
     'Rejected',
   ];
@@ -175,6 +175,39 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
     );
   }
   
+  double applicationProgress(String status) {
+    switch (status) {
+      case 'Submitted':
+        return 0.33;
+      case 'In Review':
+        return 0.67;
+      case 'Approved':
+      case 'Rejected':
+        return 1.0;
+      default:
+        return 0.0;
+    }
+  }
+
+  Color statusColor(String status) {
+    switch (status) {
+      case 'Submitted':
+        return const Color(0xFF4355B9);
+
+      case 'In Review':
+        return const Color(0xFFD97706);
+
+      case 'Approved':
+        return const Color(0xFF0DAB9B);
+
+      case 'Rejected':
+        return const Color(0xFFDC2626);
+
+      default:
+        return const Color(0xFF7D8799);
+    }
+  }
+
   Widget applicationCard(
     String name,
     String organization,
@@ -492,8 +525,8 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
                   application['name'],
                   application['organization'],
                   application['status'],
-                  application['color'] ?? const Color(0xFF4355B9),
-                  application['progress'],
+                  statusColor(application['status']),
+                  applicationProgress(application['status']),
                   application['documents'],
                   application['deadline'],
                 ),
@@ -646,9 +679,28 @@ class _NewApplicationPageState extends State<NewApplicationPage> {
           ),
         ),
         validator: (value) {
-          if (value == null || value.isEmpty) {
+          if (value == null || value.trim().isEmpty) {
             return 'Please enter $label';
           }
+
+          if (label == 'Email Address') {
+            final emailRegex = RegExp(
+              r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+            );
+
+            if (!emailRegex.hasMatch(value.trim())) {
+              return 'Please enter a valid email address';
+            }
+          }
+
+          if (label == 'CGPA') {
+            final cgpa = double.tryParse(value.trim());
+
+            if (cgpa == null || cgpa < 0 || cgpa > 4.00) {
+              return 'Please enter a valid CGPA (0.00 - 4.00)';
+            }
+          }
+
           return null;
         },
       ),
@@ -1018,7 +1070,16 @@ class ApplicationReviewPage extends StatelessWidget {
 
                               final newApplication = <String, dynamic>{
                                 'name': scholarship,
-                                'organization': 'Scholarship Provider',
+                                'submissionDate':
+                                    '${DateTime.now().day.toString().padLeft(2, '0')}/'
+                                    '${DateTime.now().month.toString().padLeft(2, '0')}/'
+                                    '${DateTime.now().year}',
+                                'organization': switch (scholarship) {
+                                  'JPA Scholarship' => 'Jabatan Perkhidmatan Awam',
+                                  'Yayasan Khazanah' => 'Yayasan Khazanah',
+                                  'PETRONAS Scholarship' => 'PETRONAS',
+                                  _ => 'Not available',
+                                },
                                 'status': 'Submitted',
                                 'color': const Color(0xFF4355B9),
                                 'progress': 0.40,
@@ -1216,6 +1277,10 @@ class ApplicationDetailsPage extends StatelessWidget {
                   detailItem(
                     'Application Status',
                     application['status'],
+                  ),
+                  detailItem(
+                    'Submission Date',
+                    application['submissionDate'] ?? 'Not available',
                   ),
                   detailItem(
                     'Full Name',
