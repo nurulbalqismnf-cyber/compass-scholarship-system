@@ -220,3 +220,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# JetBrains editor settings
+.idea/
+
+# Scratch test file
+try_match.py

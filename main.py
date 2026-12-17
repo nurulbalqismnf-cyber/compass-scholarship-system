@@ -87,7 +87,6 @@ def test_db_connection():
         # if MySQL connection fails, return an error message
         return {"status": "Failed", "message": str(e)}
 
-@app.post("/matchmaking/{student_id}")
 def _f(x):
     return float(x) if x is not None else None
 # __________AI MATCHING ENDPOINT___________
@@ -139,6 +138,10 @@ def run_ai_matchmaking(student_id: int):
             } for r in rows]
 
             results = recommend_for_student(student, scholarships)
+            results = recommend_for_student(student, scholarships)
+            results.sort(key=lambda r: r["match_percentage"], reverse=True)
+            for i, r in enumerate(results, start=1):
+                r["ranked_position"] = i
 
             connection.execute(text("DELETE FROM MATCHMAKING WHERE student_ID = :sid"),
                                {"sid": student_id})
