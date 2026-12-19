@@ -352,7 +352,9 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
             ),
           );
 
-          if (result != null && mounted) {
+          if (!mounted) return;
+
+          if (result != null) {
             setState(() {
               applications.insert(0, result);
               selectedStatus = 'All';
@@ -586,7 +588,7 @@ class _NewApplicationPageState extends State<NewApplicationPage> {
       allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
     );
 
-    if (result != null && result.isNotEmpty && mounted) {
+    if (result.isNotEmpty && mounted) {
       setState(() {
         documents[documentType] = result.first;
       });
@@ -891,7 +893,9 @@ class _NewApplicationPageState extends State<NewApplicationPage> {
                       ),
                     );
 
-                    if (result != null && mounted) {
+                    if (!context.mounted) return;
+
+                    if (result != null) {
                       Navigator.pop(context, result);
                     }
                   },
