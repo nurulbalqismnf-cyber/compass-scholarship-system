@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/main.dart';
+import 'package:frontend/main.dart';             // existing line (your package name may differ)
+import 'package:frontend/application_page.dart'; // add this line
 
 void main() {
   testWidgets(
