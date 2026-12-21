@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'sign_in_page.dart';
 import 'register_page.dart';

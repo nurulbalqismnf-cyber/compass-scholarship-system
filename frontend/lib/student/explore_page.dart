@@ -1,14 +1,7 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-
-const demoStudentId = 1;
-
-String get baseUrl =>
-  (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-    ? 'http://10.0.2.2:8000'
-    : 'http://127.0.0.1:8000';
+import '../core/api_config.dart';
 
 class ScholarshipMatch {
   final int id;
