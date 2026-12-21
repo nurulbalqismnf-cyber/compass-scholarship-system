@@ -106,7 +106,7 @@ def run_ai_matchmaking(student_id: int):
         with engine.begin() as connection:
             s = connection.execute(text("""
                 SELECT student_name, academic_record, cgpa, household_income,
-                       skills, extracurricular, experience
+                    skills, extracurricular, experience
                 FROM STUDENT WHERE student_ID = :sid
             """), {"sid": student_id}).mappings().first()
 
@@ -115,8 +115,8 @@ def run_ai_matchmaking(student_id: int):
 
             student = {
                 "id": student_id,
-                "cgpa": _f(s["cgpa"]) or 0,
-                "household_income": _f(s["household_income"]) or 0,
+                "cgpa": _f(s["cgpa"]),
+                "household_income": _f(s["household_income"]),
                 "academic_text": s["academic_record"] or "",
                 "skills_text": s["skills"] or "",
                 "extracurricular_text": s["extracurricular"] or "",
@@ -129,13 +129,28 @@ def run_ai_matchmaking(student_id: int):
                        min_cgpa, max_household_income, weight_academic, weight_skills,
                        weight_extracurricular, weight_experience
                 FROM SCHOLARSHIP
+                WHERE deadline IS NULL OR deadline >= CURDATE()
             """)).mappings().all()
 
             if not rows:
-                raise HTTPException(status_code=404, detail="No scholarships found")
+                raise HTTPException(status_code=404, detail="No active scholarships found")
 
             # look up each scholarship's display details by ID
             info = {r["scholarship_ID"]: r for r in rows}
+
+            scholarships = [{
+                "id": r["scholarship_ID"],
+                "deadline": r["deadline"],
+                "min_cgpa": _f(r["min_cgpa"]),
+                "max_household_income": _f(r["max_household_income"]),
+                "description": f"{r['eligibility_criteria'] or ''} {r['scholarship_requirements'] or ''}",
+                "weights": {
+                    "academic": _f(r["weight_academic"]) if r["weight_academic"] is not None else 0.25,
+                    "skills": _f(r["weight_skills"]) if r["weight_skills"] is not None else 0.25,
+                    "extracurricular": _f(r["weight_extracurricular"]) if r["weight_extracurricular"] is not None else 0.25,
+                    "experience": _f(r["weight_experience"]) if r["weight_experience"] is not None else 0.25,
+                },
+            } for r in rows]
 
             scholarships = [{
                 "id": r["scholarship_ID"],

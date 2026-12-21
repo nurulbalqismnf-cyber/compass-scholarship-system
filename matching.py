@@ -1,3 +1,4 @@
+from datetime import date
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
@@ -9,14 +10,23 @@ DEFAULT_WEIGHTS = {
 }
 
 
-def passes_hard_filters(student, scholarship):
+def passes_hard_filters(student, scholarship, today=None):
     """Mandatory rules. Fail any one and the scholarship is excluded."""
+    deadline = scholarship.get("deadline")
+    if deadline is not None:
+        if isinstance(deadline, str):
+            deadline = date.fromisoformat(deadline)
+        if deadline < (today or date.today()):
+            return False
+
     min_cgpa = scholarship.get("min_cgpa")
-    if min_cgpa is not None and student.get("cgpa", 0) < min_cgpa:
+    cgpa = student.get("cgpa")
+    if min_cgpa is not None and (cgpa is None or cgpa < min_cgpa):
         return False
 
     max_income = scholarship.get("max_household_income")
-    if max_income is not None and student.get("household_income", 0) > max_income:
+    income = student.get("household_income")
+    if max_income is not None and (income is None or income > max_income):
         return False
 
     allowed = scholarship.get("allowed_courses")
@@ -26,26 +36,63 @@ def passes_hard_filters(student, scholarship):
     return True
 
 
-def _similarity(a, b):
-    """TF-IDF + cosine similarity between two texts, 0.0 to 1.0."""
-    if not a.strip() or not b.strip():
-        return 0.0
+def _fit_corpus_vectorizer(student, scholarships):
+    """Fit one TF-IDF vectorizer across all eligible scholarships and the student profile."""
+    corpus = []
+    seen_categories = set(DEFAULT_WEIGHTS)
+    for s in scholarships:
+        seen_categories.update((s.get("weights") or DEFAULT_WEIGHTS).keys())
+
+    for c in seen_categories:
+        s_text = (student.get(f"{c}_text") or "").strip()
+        if s_text:
+            corpus.append(s_text)
+
+    for s in scholarships:
+        desc = (s.get("description") or "").strip()
+        if desc:
+            corpus.append(desc)
+        for c in seen_categories:
+            c_text = (s.get(f"{c}_text") or "").strip()
+            if c_text:
+                corpus.append(c_text)
+
+    if not corpus:
+        return None
+
     vec = TfidfVectorizer(stop_words="english")
     try:
-        m = vec.fit_transform([a, b])
+        vec.fit(corpus)
+        return vec
     except ValueError:
+        return None
+
+
+def _similarity(a, b, vectorizer=None):
+    """TF-IDF + cosine similarity between two texts, 0.0 to 1.0."""
+    a = (a or "").strip()
+    b = (b or "").strip()
+    if not a or not b:
         return 0.0
+    if vectorizer is not None:
+        m = vectorizer.transform([a, b])
+    else:
+        vec = TfidfVectorizer(stop_words="english")
+        try:
+            m = vec.fit_transform([a, b])
+        except ValueError:
+            return 0.0
     return float(cosine_similarity(m[0], m[1])[0][0])
 
 
-def score_scholarship(student, scholarship):
+def score_scholarship(student, scholarship, vectorizer=None):
     weights = scholarship.get("weights") or DEFAULT_WEIGHTS
     total_w = sum(weights.values()) or 1
     breakdown = {}
     for c, w in weights.items():
         s_text = student.get(f"{c}_text", "")
         sch_text = scholarship.get(f"{c}_text", "") or scholarship.get("description", "")
-        breakdown[c] = _similarity(s_text, sch_text)
+        breakdown[c] = _similarity(s_text, sch_text, vectorizer=vectorizer)
     final = sum(breakdown[c] * weights[c] for c in weights) / total_w
     return {
         "scholarship_id": scholarship["id"],
@@ -54,11 +101,18 @@ def score_scholarship(student, scholarship):
     }
 
 
-def recommend_for_student(student, scholarships):
+def recommend_for_student(student, scholarships, today=None):
+    eligible = [
+        s for s in scholarships
+        if passes_hard_filters(student, s, today=today)
+    ]
+    if not eligible:
+        return []
+
+    vectorizer = _fit_corpus_vectorizer(student, eligible)
     results = [
-        score_scholarship(student, s)
-        for s in scholarships
-        if passes_hard_filters(student, s)
+        score_scholarship(student, s, vectorizer=vectorizer)
+        for s in eligible
     ]
     results.sort(key=lambda r: r["match_percentage"], reverse=True)
     for rank, r in enumerate(results, start=1):
