@@ -20,7 +20,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 # load environment variables from .env file
 from dotenv import load_dotenv 
 
-from pydantic import BaseModel  # used for data validation and serialization
+from pydantic import BaseModel, Field  # used for data validation and serialization
 
 from typing import Optional
 
@@ -175,6 +175,67 @@ def run_ai_matchmaking(student_id: int):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+    class StudentProfile(BaseModel):
+        student_name: Optional[str] = None
+        academic_record: Optional[str] = None
+        financial_information: Optional[str] = None
+        cgpa: Optional[float] = Field(default=None, ge=0, le=4)
+        household_income: Optional[float] = Field(default=None, ge=0)
+        skills: Optional[str] = None
+        extracurricular: Optional[str] = None
+        experience: Optional[str] = None
+
+
+@app.get("/students/{student_id}")
+def get_student(student_id: int):
+    try:
+        with engine.connect() as connection:
+            s = connection.execute(text("""
+                SELECT student_ID, student_name, academic_record, financial_information,
+                    cgpa, household_income, skills, extracurricular, experience
+                FROM STUDENT WHERE student_ID = :sid
+            """), {"sid": student_id}).mappings().first()
+
+            if s is None:
+                raise HTTPException(status_code=404, detail="Student not found")
+
+            d = dict(s)
+            d["cgpa"] = _f(d["cgpa"])
+            d["household_income"] = _f(d["household_income"])
+            return d
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/students/{student_id}")
+def update_student(student_id: int, profile: StudentProfile):
+    try:
+        # only update the fields that were actually sent
+        data = profile.model_dump(exclude_unset=True)
+        if not data:
+            raise HTTPException(status_code=400, detail="Nothing to update")
+        if "student_name" in data and not (data["student_name"] or "").strip():
+            raise HTTPException(status_code=400, detail="Name cannot be empty")
+
+        set_sql = ", ".join(f"{k} = :{k}" for k in data)  # keys come from the model, not the user
+        with engine.begin() as connection:
+            exists = connection.execute(
+                text("SELECT 1 FROM STUDENT WHERE student_ID = :sid"),
+                {"sid": student_id}).fetchone()
+            if exists is None:
+                raise HTTPException(status_code=404, detail="Student not found")
+
+            connection.execute(
+                text(f"UPDATE STUDENT SET {set_sql} WHERE student_ID = :sid"),
+                {**data, "sid": student_id})
+        return {"status": "Success", "message": "Profile updated"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 # __________SCHOLARSHIP MANAGEMENT___________
 
@@ -243,39 +304,25 @@ def get_scholarship(scholarship_id: int):
 @app.post("/scholarships")
 def create_scholarship(scholarship: Scholarship):
     try:
+        params = scholarship_params(scholarship)
         with engine.connect() as connection:
-
-            # execute an sql insert query to add a new scholarship
-            result = connection.execute(
-                text("""
-                    INSERT INTO SCHOLARSHIP
-                    (sponsor_ID, fund_amount, eligibility_criteria, scholarship_requirements)
-                    VALUES
-                    (:sponsor_ID, :fund_amount, :eligibility, :scholarship_requirements)
-                """),
-                {
-                    "sponsor_ID": scholarship.sponsor_ID,
-                    "fund_amount": scholarship.fund_amount,
-                    "eligibility": scholarship.eligibility_criteria,
-                    "scholarship_requirements": scholarship.scholarship_requirements
-                }
-            )
-
+            result = connection.execute(text("""
+                INSERT INTO SCHOLARSHIP
+                (sponsor_ID, title, fund_amount, eligibility_criteria, scholarship_requirements,
+                deadline, min_cgpa, max_household_income,
+                weight_academic, weight_skills, weight_extracurricular, weight_experience)
+                VALUES
+                (:sponsor_ID, :title, :fund_amount, :eligibility, :requirements,
+                :deadline, :min_cgpa, :max_income,
+                :w_acad, :w_skills, :w_extra, :w_exp)
+            """), params)
             connection.commit()
-
-            # retrieve the automatically generated scholarship id
-            new_scholarship_id = result.lastrowid
-
-            return {
-                "status": "Success",
-                "message": "Scholarship created successfully.",
-                "scholarship_ID": new_scholarship_id
-            }
-
+            return {"status": "Success", "message": "Scholarship created successfully.",
+                    "scholarship_ID": result.lastrowid}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
-# PUT: Update an existing scholarship in the database
 
 @app.put("/scholarships/{scholarship_id}")
 def update_scholarship(scholarship_id: int, scholarship: Scholarship):
@@ -338,22 +385,22 @@ def delete_scholarship(scholarship_id: int):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-    @app.get("/scholarships/{scholarship_id}/ranked-applicants")
-    def get_ranked_applicants(scholarship_id: int):
-        try:
-            with engine.connect() as connection:
-                rows = connection.execute(text("""
-                    SELECT a.application_ID, a.student_ID, s.student_name,
+@app.get("/scholarships/{scholarship_id}/ranked-applicants")
+def get_ranked_applicants(scholarship_id: int):
+    try:
+        with engine.connect() as connection:
+            rows = connection.execute(text("""
+                SELECT a.application_ID, a.student_ID, s.student_name,
                         m.TF_IDF_score, a.tracking_status
-                    FROM APPLICATION a
-                    JOIN MATCHMAKING m ON m.student_ID = a.student_ID
+                FROM APPLICATION a
+                JOIN MATCHMAKING m ON m.student_ID = a.student_ID
                                     AND m.scholarship_ID = a.scholarship_ID
-                    JOIN STUDENT s ON s.student_ID = a.student_ID
-                    WHERE a.scholarship_ID = :id
-                    ORDER BY m.TF_IDF_score DESC
-                """), {"id": scholarship_id}).mappings().all()
-                return {"status": "Success",
-                        "applicants": [{**dict(r), "match_percentage": round(float(r["TF_IDF_score"]) * 100, 1)}
+                JOIN STUDENT s ON s.student_ID = a.student_ID
+                WHERE a.scholarship_ID = :id
+                ORDER BY m.TF_IDF_score DESC
+            """), {"id": scholarship_id}).mappings().all()
+            return {"status": "Success",
+                    "applicants": [{**dict(r), "match_percentage": round(float(r["TF_IDF_score"]) * 100, 1)}
                                     for r in rows]}
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
