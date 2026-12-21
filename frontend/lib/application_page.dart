@@ -341,53 +341,6 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
         icon: const Icon(Icons.add),
         label: const Text('New application'),
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: 2,
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: Colors.white,
-        selectedItemColor: const Color(0xFF4355B9),
-        unselectedItemColor: const Color(0xFF7D8799),
-        selectedFontSize: 11,
-        unselectedFontSize: 11,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.search),
-            label: 'Explore',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.assignment_outlined),
-            label: 'Applications',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            label: 'Profile',
-          ),
-        ],
-      ),
-      appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(
-              Icons.explore_outlined,
-              color: Color(0xFF172448),
-              size: 30,
-            ),
-            SizedBox(width: 10),
-            Text(
-              'COMPASS',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 2,
-              ),
-            ),
-          ],
-        ),
-      ),
       body: SingleChildScrollView(
         padding: EdgeInsets.all(20),
         child: Column(
