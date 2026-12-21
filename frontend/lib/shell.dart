@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'application_page.dart';
+import 'explore_page.dart';
 
 class PlaceholderPage extends StatelessWidget {
   final String name;
