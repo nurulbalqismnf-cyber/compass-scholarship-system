@@ -1,14 +1,7 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
-
-const demoStudentId = 1;
-
-String get baseUrl =>
-  (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-    ? 'http://10.0.2.2:8000'
-    : 'http://127.0.0.1:8000';
+import '../core/api_config.dart';
 
 class ScholarshipMatch {
   final int id;
@@ -17,6 +10,7 @@ class ScholarshipMatch {
   final double? amount;
   final String? deadline;
   final Map<String, double> breakdown;
+  final List<String> matchedKeywords;
 
   ScholarshipMatch({
     required this.id,
@@ -25,6 +19,7 @@ class ScholarshipMatch {
     this.amount,
     this.deadline,
     required this.breakdown,
+    this.matchedKeywords = const [],
   });
 
   factory ScholarshipMatch.fromJson(Map<String, dynamic> j) {
@@ -36,6 +31,9 @@ class ScholarshipMatch {
       deadline: j['deadline'] as String?,
       breakdown: ((j['breakdown'] ?? <String, dynamic>{}) as Map<String, dynamic>)
           .map((k, v) => MapEntry(k, (v as num).toDouble())),
+      matchedKeywords: ((j['matched_keywords'] ?? const []) as List)
+          .map((k) => k.toString())
+          .toList(),
     );
   }
 }
@@ -138,6 +136,47 @@ class _ExplorePageState extends State<ExplorePage> {
                     ],
                   ),
                 ),
+            const SizedBox(height: 6),
+            const Text(
+              'MATCHED KEYWORDS',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1,
+                color: Color(0xFF4355B9),
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (m.matchedKeywords.isEmpty)
+              const Text(
+                'No overlapping keywords yet — try adding more skills or experience.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF7D8799)),
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final kw in m.matchedKeywords)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE0F7F1),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFFB5E8DC)),
+                      ),
+                      child: Text(
+                        kw,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF068D78),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            const SizedBox(height: 14),
             const Text(
               'A profile-fit score is a similarity ranking, not a prediction that '
               'you will receive an award. Hard eligibility rules are checked separately.',

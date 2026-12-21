@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
-import 'register_page.dart';
-import 'shell.dart';
+
+import 'dart:convert';
+import 'package:material_ui/material_ui.dart';
+import 'package:http/http.dart' as http;
+import '../core/api_config.dart';
 
 class SignInPage extends StatefulWidget {
   const SignInPage({super.key});
@@ -18,6 +20,7 @@ class _SignInPageState extends State<SignInPage> {
   final passwordController = TextEditingController();
 
   bool hidePassword = true;
+  bool isSigningIn = false;
 
   @override
   void dispose() {
@@ -26,22 +29,60 @@ class _SignInPageState extends State<SignInPage> {
     super.dispose();
   }
 
-  void signIn() {
-  Navigator.pushReplacement(
-    context,
-    MaterialPageRoute(
-      builder: (context) => const AppShell(),
-    ),
-  );
-}
+  Future<void> signIn() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text;
 
-  void openRegisterPage() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const RegisterPage(),
-      ),
-    );
+    if (email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter your email and password.')),
+      );
+      return;
+    }
+
+    setState(() => isSigningIn = true);
+
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/login/student'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'email': email,
+          'password': password,
+        }),
+      );
+
+      final data = jsonDecode(response.body);
+
+      debugPrint('LOGIN STATUS: ${response.statusCode}');
+      debugPrint('LOGIN RESPONSE: ${response.body}');
+
+      if (!mounted) return;
+
+      if (response.statusCode == 200) {
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/student',
+          (_) => false,
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(data['detail'] ?? 'Invalid email or password.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to connect to server: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => isSigningIn = false);
+      }
+    }
   }
 
   @override
@@ -52,10 +93,7 @@ class _SignInPageState extends State<SignInPage> {
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back,
-            color: SignInPage.navy,
-          ),
+          icon: const Icon(Icons.arrow_back, color: SignInPage.navy),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -96,9 +134,7 @@ class _SignInPageState extends State<SignInPage> {
                       ],
                     ),
                   ),
-
                   const SizedBox(height: 40),
-
                   const Text(
                     'Welcome Back!',
                     style: TextStyle(
@@ -107,19 +143,12 @@ class _SignInPageState extends State<SignInPage> {
                       color: SignInPage.navy,
                     ),
                   ),
-
                   const SizedBox(height: 8),
-
                   const Text(
                     'Sign in to continue to your COMPASS account.',
-                    style: TextStyle(
-                      color: SignInPage.grey,
-                      fontSize: 14,
-                    ),
+                    style: TextStyle(color: SignInPage.grey, fontSize: 14),
                   ),
-
                   const SizedBox(height: 30),
-
                   const Text(
                     'Email Address',
                     style: TextStyle(
@@ -127,9 +156,7 @@ class _SignInPageState extends State<SignInPage> {
                       color: SignInPage.navy,
                     ),
                   ),
-
                   const SizedBox(height: 8),
-
                   TextField(
                     controller: emailController,
                     keyboardType: TextInputType.emailAddress,
@@ -142,9 +169,7 @@ class _SignInPageState extends State<SignInPage> {
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 20),
-
                   const Text(
                     'Password',
                     style: TextStyle(
@@ -152,9 +177,7 @@ class _SignInPageState extends State<SignInPage> {
                       color: SignInPage.navy,
                     ),
                   ),
-
                   const SizedBox(height: 8),
-
                   TextField(
                     controller: passwordController,
                     obscureText: hidePassword,
@@ -165,9 +188,7 @@ class _SignInPageState extends State<SignInPage> {
                       prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(
                         onPressed: () {
-                          setState(() {
-                            hidePassword = !hidePassword;
-                          });
+                          setState(() => hidePassword = !hidePassword);
                         },
                         icon: Icon(
                           hidePassword
@@ -180,13 +201,11 @@ class _SignInPageState extends State<SignInPage> {
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 28),
-
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: signIn,
+                      onPressed: isSigningIn ? null : signIn,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: SignInPage.primary,
                         foregroundColor: Colors.white,
@@ -195,29 +214,31 @@ class _SignInPageState extends State<SignInPage> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      child: const Text(
-                        'Sign In',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      child: isSigningIn
+                          ? const CircularProgressIndicator(
+                              color: Colors.white,
+                            )
+                          : const Text(
+                              'Sign In',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                     ),
                   ),
-
                   const SizedBox(height: 24),
-
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       const Text(
                         "Don't have an account? ",
-                        style: TextStyle(
-                          color: SignInPage.grey,
-                        ),
+                        style: TextStyle(color: SignInPage.grey),
                       ),
                       TextButton(
-                        onPressed: openRegisterPage,
+                        onPressed: () {
+                          Navigator.pushNamed(context, '/register');
+                        },
                         child: const Text(
                           'Register',
                           style: TextStyle(

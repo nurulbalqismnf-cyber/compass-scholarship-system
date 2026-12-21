@@ -1,5 +1,4 @@
-
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'sign_in_page.dart';
 import 'register_page.dart';
 
@@ -513,21 +512,24 @@ class _LandingPageState extends State<LandingPage> {
             style: TextStyle(color: Colors.white70),
           ),
           const SizedBox(height: 25),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: LandingPage.primary,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 25,
-                vertical: 17,
+                        FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: LandingPage.primary,
+                ),
+                onPressed: _openRegister,
+                child: const Text('Register'),
               ),
-            ),
-            onPressed: _openRegister,
-            child: const Text('Get Started'),
-          ),
-        ],
-      ),
-    );
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: LandingPage.secondary,
+                ),
+                onPressed: () =>
+                    Navigator.pushNamed(context, '/sponsor/register'),
+                icon: const Icon(Icons.business_outlined, size: 18),
+                label: const Text('Sponsor Portal'),
+              ),
+            ],
+          ));
   }
 
   // FOOTER
