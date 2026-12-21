@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'shell.dart';
+import 'landing_page.dart';
 
 void main() {
   runApp(const CompassApp());
@@ -28,7 +28,7 @@ class CompassApp extends StatelessWidget {
           elevation: 0,
         ),
       ),
-      home: const AppShell(),
+      home: const LandingPage(),
     );
   }
 }
