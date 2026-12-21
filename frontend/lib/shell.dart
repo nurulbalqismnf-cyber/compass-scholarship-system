@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'application_page.dart';
+import 'student_profile_page.dart';
 
 class PlaceholderPage extends StatelessWidget {
   final String name;
@@ -20,13 +21,13 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  int tab = 2; // start on Applications while the other tabs are built
+  int tab = 2; // Keep Applications as the initial tab.
 
   final pages = const [
     PlaceholderPage('Home'),
     PlaceholderPage('Explore'),
     MyApplicationsPage(),
-    PlaceholderPage('Profile'),
+    StudentProfilePage(),
   ];
 
   @override
@@ -39,7 +40,11 @@ class _AppShellState extends State<AppShell> {
             SizedBox(width: 10),
             Text(
               'COMPASS',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 2),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2,
+              ),
             ),
           ],
         ),
@@ -57,7 +62,8 @@ class _AppShellState extends State<AppShell> {
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home_outlined), label: 'Home'),
           BottomNavigationBarItem(icon: Icon(Icons.search), label: 'Explore'),
-          BottomNavigationBarItem(icon: Icon(Icons.assignment_outlined), label: 'Applications'),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.assignment_outlined), label: 'Applications'),
           BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: 'Profile'),
         ],
       ),
