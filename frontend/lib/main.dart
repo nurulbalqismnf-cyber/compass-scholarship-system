@@ -36,10 +36,10 @@ class CompassApp extends StatelessWidget {
       routes: {
         '/': (_) => const LandingPage(),
         '/signin': (_) => const SignInPage(),
-        '/register': (_) => const RegisterPage(),
+        '/register': (_) => const RegisterPage(isSponsor: false),
+        '/sponsor/register': (_) => const RegisterPage(isSponsor: true),
         '/student': (_) => const StudentShell(),
         '/sponsor': (_) => const SponsorShell(),
-      },
-    );
-  }
+      });
+    }
 }

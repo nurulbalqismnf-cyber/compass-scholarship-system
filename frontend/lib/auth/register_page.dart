@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'sign_in_page.dart';
 
 class RegisterPage extends StatefulWidget {
-  const RegisterPage({super.key});
+  final bool isSponsor;
+  const RegisterPage({super.key, this.isSponsor = false});
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -10,8 +11,6 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   final _formKey = GlobalKey<FormState>();
-
-  String accountType = 'Student';
 
   bool hidePassword = true;
   bool hideConfirmPassword = true;
@@ -24,8 +23,10 @@ class _RegisterPageState extends State<RegisterPage> {
   final universityController = TextEditingController();
   final contactController = TextEditingController();
 
-  final Color primaryBlue = const Color(0xFF4355B9);
   final Color navy = const Color(0xFF172448);
+
+  Color get accentColor =>
+      widget.isSponsor ? const Color(0xFF0DAB9B) : const Color(0xFF4355B9);
 
   @override
   void dispose() {
@@ -76,7 +77,7 @@ class _RegisterPageState extends State<RegisterPage> {
             return null;
           },
           decoration: InputDecoration(
-            prefixIcon: Icon(icon, color: primaryBlue),
+            prefixIcon: Icon(icon, color: accentColor),
             suffixIcon: isPassword
                 ? IconButton(
                     icon: Icon(
@@ -100,7 +101,7 @@ class _RegisterPageState extends State<RegisterPage> {
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide(
-                color: primaryBlue,
+                color: accentColor,
                 width: 1.5,
               ),
             ),
@@ -116,8 +117,11 @@ class _RegisterPageState extends State<RegisterPage> {
     }
 
     if (passwordController.text != confirmPasswordController.text) {
-      final route = accountType == 'Student' ? '/student' : '/sponsor';
-      Navigator.pushNamedAndRemoveUntil(context, route, (_) => false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Passwords do not match. Please try again.'),
+        ),
+      );
       return;
     }
 
@@ -130,28 +134,27 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Registration form completed! Backend connection will be added later.',
-        ),
-      ),
-    );
+    final route = widget.isSponsor ? '/sponsor' : '/student';
+    Navigator.pushNamedAndRemoveUntil(context, route, (_) => false);
   }
 
   @override
   Widget build(BuildContext context) {
+    final isSponsor = widget.isSponsor;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FA),
+      backgroundColor:
+          isSponsor ? const Color(0xFFF0FAF8) : const Color(0xFFF7F8FA),
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF7F8FA),
+        backgroundColor:
+            isSponsor ? const Color(0xFFF0FAF8) : const Color(0xFFF7F8FA),
         elevation: 0,
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: navy),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          'Create Account',
+          isSponsor ? 'Sponsor Registration' : 'Create Student Account',
           style: TextStyle(
             color: navy,
             fontWeight: FontWeight.bold,
@@ -177,14 +180,16 @@ class _RegisterPageState extends State<RegisterPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Icon(
-                        Icons.person_add_alt_1,
+                        isSponsor
+                            ? Icons.business_outlined
+                            : Icons.school_outlined,
                         size: 48,
-                        color: primaryBlue,
+                        color: accentColor,
                       ),
                       const SizedBox(height: 16),
 
                       Text(
-                        'Join COMPASS',
+                        isSponsor ? 'Sponsor Portal' : 'Join COMPASS',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 26,
@@ -196,7 +201,9 @@ class _RegisterPageState extends State<RegisterPage> {
                       const SizedBox(height: 8),
 
                       Text(
-                        'Create an account to get started.',
+                        isSponsor
+                            ? 'Register your organisation to publish scholarships and review ranked applicants.'
+                            : 'Create a student account to discover matched scholarships.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.grey.shade600,
@@ -205,52 +212,17 @@ class _RegisterPageState extends State<RegisterPage> {
 
                       const SizedBox(height: 28),
 
-                      Text(
-                        'I want to register as a:',
-                        style: TextStyle(
-                          color: navy,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(
-                            value: 'Student',
-                            label: Text('Student'),
-                            icon: Icon(Icons.school_outlined),
-                          ),
-                          ButtonSegment(
-                            value: 'Sponsor',
-                            label: Text('Sponsor'),
-                            icon: Icon(Icons.business_outlined),
-                          ),
-                        ],
-                        selected: {accountType},
-                        onSelectionChanged: (selection) {
-                          setState(() {
-                            accountType = selection.first;
-                          });
-                        },
-                      ),
-
-                      const SizedBox(height: 24),
-
                       buildTextField(
-                        label: accountType == 'Student'
-                            ? 'Full Name'
-                            : 'Company Name',
+                        label: isSponsor ? 'Company Name' : 'Full Name',
                         controller: nameController,
-                        icon: accountType == 'Student'
-                            ? Icons.person_outline
-                            : Icons.business_outlined,
+                        icon: isSponsor
+                            ? Icons.business_outlined
+                            : Icons.person_outline,
                       ),
 
                       const SizedBox(height: 18),
 
-                      if (accountType == 'Student') ...[
+                      if (!isSponsor) ...[
                         buildTextField(
                           label: 'Student ID',
                           controller: studentIdController,
@@ -306,8 +278,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         hideText: hideConfirmPassword,
                         togglePassword: () {
                           setState(() {
-                            hideConfirmPassword =
-                                !hideConfirmPassword;
+                            hideConfirmPassword = !hideConfirmPassword;
                           });
                         },
                       ),
@@ -319,14 +290,16 @@ class _RegisterPageState extends State<RegisterPage> {
                         child: FilledButton(
                           onPressed: register,
                           style: FilledButton.styleFrom(
-                            backgroundColor: primaryBlue,
+                            backgroundColor: accentColor,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: const Text(
-                            'Create Account',
-                            style: TextStyle(
+                          child: Text(
+                            isSponsor
+                                ? 'Create Sponsor Account'
+                                : 'Create Student Account',
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
@@ -339,23 +312,20 @@ class _RegisterPageState extends State<RegisterPage> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text(
-                            'Already have an account? ',
-                          ),
+                          const Text('Already have an account? '),
                           TextButton(
                             onPressed: () {
                               Navigator.pushReplacement(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) =>
-                                      const SignInPage(),
+                                  builder: (context) => const SignInPage(),
                                 ),
                               );
                             },
                             child: Text(
                               'Sign In',
                               style: TextStyle(
-                                color: primaryBlue,
+                                color: accentColor,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
