@@ -45,7 +45,7 @@ class Scholarship(BaseModel):
 
 def scholarship_params(s: Scholarship) -> dict:
     total = (s.weight_academic + s.weight_skills
-             + s.weight_extracurricular + s.weight_experience)
+            + s.weight_extracurricular + s.weight_experience)
     if abs(total - 1.0) > 0.01:
         raise HTTPException(status_code=400, detail="Weights must add up to 1.0 (100%)")
     return {
@@ -55,6 +55,16 @@ def scholarship_params(s: Scholarship) -> dict:
         "w_acad": s.weight_academic, "w_skills": s.weight_skills,
         "w_extra": s.weight_extracurricular, "w_exp": s.weight_experience,
     }
+
+class StudentProfile(BaseModel):
+        student_name: Optional[str] = None
+        academic_record: Optional[str] = None
+        financial_information: Optional[str] = None
+        cgpa: Optional[float] = Field(default=None, ge=0, le=4)
+        household_income: Optional[float] = Field(default=None, ge=0)
+        skills: Optional[str] = None
+        extracurricular: Optional[str] = None
+        experience: Optional[str] = None
 
 # __________DATABASE & APP SETUP___________
 
@@ -174,16 +184,6 @@ def run_ai_matchmaking(student_id: int):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
-    class StudentProfile(BaseModel):
-        student_name: Optional[str] = None
-        academic_record: Optional[str] = None
-        financial_information: Optional[str] = None
-        cgpa: Optional[float] = Field(default=None, ge=0, le=4)
-        household_income: Optional[float] = Field(default=None, ge=0)
-        skills: Optional[str] = None
-        extracurricular: Optional[str] = None
-        experience: Optional[str] = None
 
 
 @app.get("/students/{student_id}")
