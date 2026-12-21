@@ -139,14 +139,12 @@ class _SignInPageState extends State<SignInPage> {
 
                     const SizedBox(height: 28),
 
-                    ElevatedButton(
+                                        ElevatedButton(
                       onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Sign in will be connected to the backend later.',
-                            ),
-                          ),
+                        Navigator.pushNamedAndRemoveUntil(
+                          context,
+                          '/student',
+                          (_) => false,
                         );
                       },
                       style: ElevatedButton.styleFrom(
@@ -174,7 +172,7 @@ class _SignInPageState extends State<SignInPage> {
                         const Text("Don't have an account? "),
                         TextButton(
                           onPressed: () {
-                            // Register page will be connected later.
+                            Navigator.pushNamed(context, '/register');
                           },
                           child: const Text(
                             'Register',
