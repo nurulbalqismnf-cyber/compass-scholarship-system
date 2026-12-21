@@ -1,3 +1,9 @@
+from __future__ import annotations
+
+import hashlib
+import secrets
+import hmac
+
 from matching import recommend_for_student
 from typing import Optional
 from datetime import date
@@ -56,15 +62,32 @@ def scholarship_params(s: Scholarship) -> dict:
         "w_extra": s.weight_extracurricular, "w_exp": s.weight_experience,
     }
 
+# STUDENT REGISTRATION MODEL
+
+class StudentRegistration(BaseModel):
+    student_name: str = Field(min_length=1, max_length=255)
+    student_number: str = Field(min_length=1, max_length=50)
+    university: str = Field(min_length=1, max_length=255)
+    email: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=8)
+
+# STUDENT LOGIN MODEL
+
+class StudentLogin(BaseModel):
+    email: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=1)
+
+# STUDENT PROFILE MODEL
+
 class StudentProfile(BaseModel):
-        student_name: Optional[str] = None
-        academic_record: Optional[str] = None
-        financial_information: Optional[str] = None
-        cgpa: Optional[float] = Field(default=None, ge=0, le=4)
-        household_income: Optional[float] = Field(default=None, ge=0)
-        skills: Optional[str] = None
-        extracurricular: Optional[str] = None
-        experience: Optional[str] = None
+    student_name: Optional[str] = None
+    academic_record: Optional[str] = None
+    financial_information: Optional[str] = None
+    cgpa: Optional[float] = Field(default=None, ge=0, le=4)
+    household_income: Optional[float] = Field(default=None, ge=0)
+    skills: Optional[str] = None
+    extracurricular: Optional[str] = None
+    experience: Optional[str] = None
 
 # __________DATABASE & APP SETUP___________
 
@@ -96,8 +119,200 @@ def test_db_connection():
         # if MySQL connection fails, return an error message
         return {"status": "Failed", "message": str(e)}
 
+# __________STUDENT REGISTRATION___________
+
+@app.post("/register/student")
+def register_student(student: StudentRegistration):
+
+    try:
+        # Remove unnecessary spaces
+        name = student.student_name.strip()
+        student_number = student.student_number.strip()
+        university = student.university.strip()
+        email = student.email.strip().lower()
+
+        # Validate empty fields
+        if not name or not student_number or not university or not email:
+            raise HTTPException(
+                status_code=400,
+                detail="All registration fields are required."
+            )
+
+        # Hash the password
+        hashed_password = hash_password(student.password)
+
+        with engine.begin() as connection:
+
+            # Check duplicate email
+            existing_email = connection.execute(
+                text("""
+                    SELECT student_ID
+                    FROM STUDENT
+                    WHERE email = :email
+                """),
+                {"email": email}
+            ).first()
+
+            if existing_email:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Email address is already registered."
+                )
+
+            # Check duplicate student number
+            existing_number = connection.execute(
+                text("""
+                    SELECT student_ID
+                    FROM STUDENT
+                    WHERE student_number = :student_number
+                """),
+                {"student_number": student_number}
+            ).first()
+
+            if existing_number:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Student number is already registered."
+                )
+
+            # Insert student into database
+            result = connection.execute(
+                text("""
+                    INSERT INTO STUDENT
+                    (
+                        student_name,
+                        student_number,
+                        university,
+                        email,
+                        password_hash
+                    )
+                    VALUES
+                    (
+                        :name,
+                        :student_number,
+                        :university,
+                        :email,
+                        :password_hash
+                    )
+                """),
+                {
+                    "name": name,
+                    "student_number": student_number,
+                    "university": university,
+                    "email": email,
+                    "password_hash": hashed_password
+                }
+            )
+
+            new_student_id = result.lastrowid
+
+        return {
+            "status": "Success",
+            "message": "Student registered successfully.",
+            "student_ID": new_student_id,
+            "student_name": name
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
 def _f(x):
     return float(x) if x is not None else None
+
+# HASH PASSWORD SECURELY
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+
+    password_hash = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt,
+        n=16384,
+        r=8,
+        p=1
+    )
+
+    return f"{salt.hex()}:{password_hash.hex()}"
+
+# VERIFY PASSWORD
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        salt_hex, original_hash = stored_hash.split(":")
+        salt = bytes.fromhex(salt_hex)
+
+        new_hash = hashlib.scrypt(
+            password.encode("utf-8"),
+            salt=salt,
+            n=16384,
+            r=8,
+            p=1
+        )
+
+        return hmac.compare_digest(
+            new_hash.hex(),
+            original_hash
+        )
+
+    except (ValueError, TypeError):
+        return False
+
+# __________STUDENT LOGIN___________
+
+@app.post("/login/student")
+def login_student(student: StudentLogin):
+
+    email = student.email.strip().lower()
+
+    try:
+        with engine.connect() as connection:
+
+            result = connection.execute(
+                text("""
+                    SELECT student_ID, student_name, password_hash
+                    FROM STUDENT
+                    WHERE email = :email
+                """),
+                {"email": email}
+            ).mappings().first()
+
+            if result is None:
+                raise HTTPException(
+                    status_code=401,
+                    detail="Invalid email or password."
+                )
+
+            if not verify_password(
+                student.password,
+                result["password_hash"]
+            ):
+                raise HTTPException(
+                    status_code=401,
+                    detail="Invalid email or password."
+                )
+
+            return {
+                "status": "Success",
+                "message": "Login successful.",
+                "student_ID": result["student_ID"],
+                "student_name": result["student_name"]
+            }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
 # __________AI MATCHING ENDPOINT___________
 @app.post("/matchmaking/{student_id}")
 def run_ai_matchmaking(student_id: int):

@@ -15,7 +15,10 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int tab = 0;
   int refresh = 0;
-  bool sponsor = false;
+
+  // Temporary account role for frontend testing.
+  // Later, this will come from the registered account.
+  final bool sponsor = false;
 
   void go(int i) => setState(() => tab = i);
 
@@ -32,40 +35,61 @@ class _AppShellState extends State<AppShell> {
       appBar: AppBar(
         title: const Row(
           children: [
-            Icon(Icons.explore_outlined, color: Color(0xFF172448), size: 30),
+            Icon(
+              Icons.explore_outlined,
+              color: Color(0xFF172448),
+              size: 30,
+            ),
             SizedBox(width: 10),
             Text(
               'COMPASS',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 2),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2,
+              ),
             ),
           ],
         ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: ActionChip(
+            child: Chip(
               avatar: Icon(
-                sponsor ? Icons.business_center_outlined : Icons.school_outlined,
+                sponsor
+                    ? Icons.business_center_outlined
+                    : Icons.school_outlined,
                 size: 16,
               ),
               label: Text(sponsor ? 'Sponsor' : 'Student'),
-              onPressed: () => setState(() => sponsor = !sponsor),
+              backgroundColor: const Color(0xFFEEF0F8),
+              side: BorderSide.none,
             ),
           ),
         ],
       ),
-      body: sponsor ? const SponsorPage() : IndexedStack(index: tab, children: pages),
+      body: sponsor
+          ? const SponsorPage()
+          : IndexedStack(
+              index: tab,
+              children: pages,
+            ),
       bottomNavigationBar: sponsor
           ? Container(
               height: 64,
               alignment: Alignment.center,
               decoration: const BoxDecoration(
                 color: Colors.white,
-                border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+                border: Border(
+                  top: BorderSide(color: Color(0xFFE5E7EB)),
+                ),
               ),
               child: const Text(
                 'Sponsor dashboard',
-                style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF4355B9)),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF4355B9),
+                ),
               ),
             )
           : BottomNavigationBar(
@@ -78,10 +102,22 @@ class _AppShellState extends State<AppShell> {
               selectedFontSize: 11,
               unselectedFontSize: 11,
               items: const [
-                BottomNavigationBarItem(icon: Icon(Icons.home_outlined), label: 'Home'),
-                BottomNavigationBarItem(icon: Icon(Icons.search), label: 'Explore'),
-                BottomNavigationBarItem(icon: Icon(Icons.assignment_outlined), label: 'Applications'),
-                BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: 'Profile'),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.home_outlined),
+                  label: 'Home',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.search),
+                  label: 'Explore',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.assignment_outlined),
+                  label: 'Applications',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.person_outline),
+                  label: 'Profile',
+                ),
               ],
             ),
     );
