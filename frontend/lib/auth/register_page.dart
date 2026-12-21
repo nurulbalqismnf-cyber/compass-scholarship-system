@@ -116,11 +116,8 @@ class _RegisterPageState extends State<RegisterPage> {
     }
 
     if (passwordController.text != confirmPasswordController.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Passwords do not match. Please try again.'),
-        ),
-      );
+      final route = accountType == 'Student' ? '/student' : '/sponsor';
+      Navigator.pushNamedAndRemoveUntil(context, route, (_) => false);
       return;
     }
 

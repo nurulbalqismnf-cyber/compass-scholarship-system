@@ -100,6 +100,7 @@ def _f(x):
     return float(x) if x is not None else None
 # __________AI MATCHING ENDPOINT___________
 @app.post("/matchmaking/{student_id}")
+@app.post("/matchmaking/{student_id}")
 def run_ai_matchmaking(student_id: int):
     try:
         # engine.begin() commits automatically and rolls back if anything fails
@@ -125,9 +126,9 @@ def run_ai_matchmaking(student_id: int):
 
             rows = connection.execute(text("""
                 SELECT scholarship_ID, title, fund_amount, deadline,
-                       eligibility_criteria, scholarship_requirements,
-                       min_cgpa, max_household_income, weight_academic, weight_skills,
-                       weight_extracurricular, weight_experience
+                    eligibility_criteria, scholarship_requirements,
+                    min_cgpa, max_household_income, weight_academic, weight_skills,
+                    weight_extracurricular, weight_experience
                 FROM SCHOLARSHIP
                 WHERE deadline IS NULL OR deadline >= CURDATE()
             """)).mappings().all()
@@ -149,19 +150,6 @@ def run_ai_matchmaking(student_id: int):
                     "skills": _f(r["weight_skills"]) if r["weight_skills"] is not None else 0.25,
                     "extracurricular": _f(r["weight_extracurricular"]) if r["weight_extracurricular"] is not None else 0.25,
                     "experience": _f(r["weight_experience"]) if r["weight_experience"] is not None else 0.25,
-                },
-            } for r in rows]
-
-            scholarships = [{
-                "id": r["scholarship_ID"],
-                "min_cgpa": _f(r["min_cgpa"]),
-                "max_household_income": _f(r["max_household_income"]),
-                "description": f"{r['eligibility_criteria'] or ''} {r['scholarship_requirements'] or ''}",
-                "weights": {
-                    "academic": _f(r["weight_academic"]) or 0.25,
-                    "skills": _f(r["weight_skills"]) or 0.25,
-                    "extracurricular": _f(r["weight_extracurricular"]) or 0.25,
-                    "experience": _f(r["weight_experience"]) or 0.25,
                 },
             } for r in rows]
 
@@ -188,6 +176,7 @@ def run_ai_matchmaking(student_id: int):
                     "deadline": str(d["deadline"]) if d["deadline"] else None,
                     "match_percentage": r["match_percentage"],
                     "breakdown": r["breakdown"],
+                    "matched_keywords": r["matched_keywords"],
                 })
 
             return {
@@ -199,7 +188,6 @@ def run_ai_matchmaking(student_id: int):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
 
 @app.get("/students/{student_id}")
 def get_student(student_id: int):

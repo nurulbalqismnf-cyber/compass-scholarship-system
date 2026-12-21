@@ -68,38 +68,68 @@ def _fit_corpus_vectorizer(student, scholarships):
         return None
 
 
-def _similarity(a, b, vectorizer=None):
-    """TF-IDF + cosine similarity between two texts, 0.0 to 1.0."""
+def _similarity_with_keywords(a, b, vectorizer=None):
+    """Return (cosine_similarity, {term: contribution}) between two texts."""
     a = (a or "").strip()
     b = (b or "").strip()
     if not a or not b:
-        return 0.0
-    if vectorizer is not None:
-        m = vectorizer.transform([a, b])
+        return 0.0, {}
+
+    vec = vectorizer
+    if vec is not None:
+        m = vec.transform([a, b])
     else:
         vec = TfidfVectorizer(stop_words="english")
         try:
             m = vec.fit_transform([a, b])
         except ValueError:
-            return 0.0
-    return float(cosine_similarity(m[0], m[1])[0][0])
+            return 0.0, {}
+
+    sim = float(cosine_similarity(m[0], m[1])[0][0])
+    contrib = m[0].multiply(m[1])
+    feature_names = vec.get_feature_names_out()
+    keywords = {
+        str(feature_names[idx]): float(val)
+        for idx, val in zip(contrib.indices, contrib.data)
+        if val > 0
+    }
+    return sim, keywords
 
 
-def score_scholarship(student, scholarship, vectorizer=None):
+def _similarity(a, b, vectorizer=None):
+    """TF-IDF + cosine similarity between two texts, 0.0 to 1.0."""
+    sim, _ = _similarity_with_keywords(a, b, vectorizer=vectorizer)
+    return sim
+
+
+def score_scholarship(student, scholarship, vectorizer=None, max_keywords=8):
     weights = scholarship.get("weights") or DEFAULT_WEIGHTS
     total_w = sum(weights.values()) or 1
     breakdown = {}
+    term_scores = {}
+
     for c, w in weights.items():
         s_text = student.get(f"{c}_text", "")
         sch_text = scholarship.get(f"{c}_text", "") or scholarship.get("description", "")
-        breakdown[c] = _similarity(s_text, sch_text, vectorizer=vectorizer)
+        sim, kw = _similarity_with_keywords(s_text, sch_text, vectorizer=vectorizer)
+        breakdown[c] = sim
+        if w > 0:
+            factor = w / total_w
+            for term, val in kw.items():
+                term_scores[term] = term_scores.get(term, 0.0) + val * factor
+
     final = sum(breakdown[c] * weights[c] for c in weights) / total_w
+    matched_keywords = [
+        term for term, _ in sorted(
+            term_scores.items(), key=lambda item: item[1], reverse=True
+        )[:max_keywords]
+    ]
     return {
         "scholarship_id": scholarship["id"],
         "match_percentage": round(final * 100, 1),
         "breakdown": {c: round(v * 100, 1) for c, v in breakdown.items()},
+        "matched_keywords": matched_keywords,
     }
-
 
 def recommend_for_student(student, scholarships, today=None):
     eligible = [
