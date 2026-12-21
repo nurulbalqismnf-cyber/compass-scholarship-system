@@ -1,14 +1,17 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/main.dart';
-import 'package:frontend/main.dart';             // existing line (your package name may differ)
-import 'package:frontend/application_page.dart'; // add this line
+import 'package:frontend/application_page.dart';
 
 void main() {
   testWidgets(
     'Compass application smoke test',
     (WidgetTester tester) async {
       await tester.pumpWidget(const CompassApp());
+      await tester.pumpAndSettle();
 
+      // The app now starts on Home, so open the Applications tab first.
+      await tester.tap(find.byIcon(Icons.assignment_outlined));
       await tester.pumpAndSettle();
 
       expect(

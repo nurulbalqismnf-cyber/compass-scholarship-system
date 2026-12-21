@@ -1,17 +1,8 @@
 import 'package:flutter/material.dart';
 import 'application_page.dart';
 import 'explore_page.dart';
-
-class PlaceholderPage extends StatelessWidget {
-  final String name;
-  const PlaceholderPage(this.name, {super.key});
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Text('$name - coming next',
-            style: const TextStyle(color: Color(0xFF7D8799))),
-      );
-}
+import 'home_page.dart';
+import 'profile_page.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -21,17 +12,19 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  int tab = 2; // start on Applications while the other tabs are built
+  int tab = 0;
 
-  final pages = const [
-    PlaceholderPage('Home'),
-    PlaceholderPage('Explore'),
-    MyApplicationsPage(),
-    PlaceholderPage('Profile'),
-  ];
+  void go(int i) => setState(() => tab = i);
 
   @override
   Widget build(BuildContext context) {
+    final pages = [
+      HomePage(onGo: go),
+      const ExplorePage(),
+      const MyApplicationsPage(),
+      const ProfilePage(),
+    ];
+
     return Scaffold(
       appBar: AppBar(
         title: const Row(
@@ -48,7 +41,7 @@ class _AppShellState extends State<AppShell> {
       body: IndexedStack(index: tab, children: pages),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: tab,
-        onTap: (i) => setState(() => tab = i),
+        onTap: go,
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.white,
         selectedItemColor: const Color(0xFF4355B9),
