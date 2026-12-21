@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'sponsor_page.dart';
 
 class SponsorShell extends StatelessWidget {
