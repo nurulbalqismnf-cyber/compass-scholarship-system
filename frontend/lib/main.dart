@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 
 import 'auth/landing_page.dart';
@@ -5,6 +6,7 @@ import 'auth/register_page.dart';
 import 'auth/sign_in_page.dart';
 import 'sponsor/sponsor_shell.dart';
 import 'student/student_shell.dart';
+
 void main() {
   runApp(const CompassApp());
 }
@@ -35,13 +37,13 @@ class CompassApp extends StatelessWidget {
       initialRoute: '/',
       routes: {
         '/': (_) => const LandingPage(),
-        '/signin': (_) => const SignInPage(),
+        '/signin': (_) => const SignInPage(isSponsor: false),
         '/register': (_) => const RegisterPage(isSponsor: false),
         '/sponsor/register': (_) => const RegisterPage(isSponsor: true),
         '/student': (_) => const StudentShell(),
         '/sponsor': (_) => const SponsorShell(),
-        '/signin': (_) => const SignInPage(isSponsor: false),
         '/sponsor/signin': (_) => const SignInPage(isSponsor: true),
-      });
-    }
+      },
+    );
+  }
 }
