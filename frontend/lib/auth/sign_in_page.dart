@@ -59,13 +59,14 @@ class _SignInPageState extends State<SignInPage> {
 
       if (!mounted) return;
 
-      if (response.statusCode == 200) {
-        Navigator.pushNamedAndRemoveUntil(
-          context,
-          '/student',
-          (_) => false,
-        );
-      } else {
+        if (response.statusCode == 200) {
+          demoStudentId = data['student_ID'] as int;
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            '/student',
+            (_) => false,
+          );
+        } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(data['detail'] ?? 'Invalid email or password.'),
