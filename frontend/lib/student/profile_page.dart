@@ -34,6 +34,8 @@ class _ProfilePageState extends State<ProfilePage> {
   bool editing = false;
   bool saving = false;
   String? error;
+  String studentNumber = '';
+  String email = '';
 
   @override
   void dispose() {
@@ -57,6 +59,8 @@ class _ProfilePageState extends State<ProfilePage> {
     if (res.statusCode != 200) throw Exception('Server error ${res.statusCode}');
     final d = jsonDecode(res.body) as Map<String, dynamic>;
     name.text = _txt(d['student_name']);
+    studentNumber = _txt(d['student_number']);
+    email = _txt(d['email']);
     for (final f in _fields) {
       ctrls[f.key]!.text = _txt(d[f.key]);
     }
@@ -105,7 +109,7 @@ class _ProfilePageState extends State<ProfilePage> {
       });
       widget.onSaved();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile saved. Your matches will refresh.')),
+        const SnackBar(content: Text('Profile saved! Here are your matched scholarships.')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -244,6 +248,14 @@ class _ProfilePageState extends State<ProfilePage> {
                   color: Color(0xFF172448),
                 ),
               ),
+              if (studentNumber.isNotEmpty || email.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  [studentNumber, email].where((t) => t.isNotEmpty).join(' · '),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF7D8799)),
+                ),
+              ],
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

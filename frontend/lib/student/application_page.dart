@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:file_picker/file_picker.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../core/api_config.dart';
 
 const Color primaryBlue = Color(0xFF4355B9);
 const Color secondaryTeal = Color(0xFF0DAB9B);
@@ -18,32 +21,69 @@ class MyApplicationsPage extends StatefulWidget {
 class _MyApplicationsPageState extends State<MyApplicationsPage> {
   String selectedStatus = 'All';
 
-  final List<Map<String, dynamic>> applications = [
-    {
-      'name': 'JPA Scholarship',
-      'organization': 'Public Service Department',
-      'status': 'In Review',
-      'date': '12 December 2026',
-      'progress': 0.65,
-      'color': Colors.orange,
-    },
-    {
-      'name': 'Yayasan Khazanah Scholarship',
-      'organization': 'Yayasan Khazanah',
-      'status': 'Submitted',
-      'date': '10 December 2026',
-      'progress': 0.35,
-      'color': primaryBlue,
-    },
-    {
-      'name': 'PETRONAS Education Sponsorship',
-      'organization': 'PETRONAS',
-      'status': 'Approved',
-      'date': '5 December 2026',
-      'progress': 1.0,
-      'color': Colors.green,
-    },
-  ];
+    List<Map<String, dynamic>> applications = [];
+  bool isLoading = true;
+  String? loadError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadApplications();
+  }
+
+  double _statusProgress(String status) {
+    switch (status) {
+      case 'Approved':
+      case 'Rejected':
+        return 1.0;
+      case 'In Review':
+        return 0.65;
+      default:
+        return 0.35;
+    }
+  }
+
+  Future<void> _loadApplications() async {
+    setState(() {
+      isLoading = true;
+      loadError = null;
+    });
+
+    try {
+      final res = await http
+          .get(Uri.parse('$baseUrl/students/$demoStudentId/applications'))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) throw Exception('Server error ${res.statusCode}');
+
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final items = (data['applications'] as List).map((raw) {
+        final m = raw as Map<String, dynamic>;
+        final status = (m['tracking_status'] ?? 'Submitted') as String;
+        return <String, dynamic>{
+          'application_ID': m['application_ID'],
+          'scholarship_ID': m['scholarship_ID'],
+          'name': (m['title'] ?? 'Scholarship') as String,
+          'organization': (m['organization'] ?? 'Sponsor') as String,
+          'status': status,
+          'date': (m['submission_date'] ?? 'Not available') as String,
+          'progress': _statusProgress(status),
+          'color': statusColor(status),
+        };
+      }).toList();
+
+      if (!mounted) return;
+      setState(() {
+        applications = items;
+        isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        isLoading = false;
+        loadError = 'Could not load applications. Is uvicorn running?';
+      });
+    }
+  }
 
   final List<String> statuses = [
     'All',
@@ -216,7 +256,22 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
 
               const SizedBox(height: 18),
 
-              if (filteredApplications.isEmpty)
+                            if (isLoading)
+                const Padding(
+                  padding: EdgeInsets.all(30),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (loadError != null)
+                Column(
+                  children: [
+                    Text(loadError!, style: const TextStyle(color: grey)),
+                    TextButton(
+                      onPressed: _loadApplications,
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                )
+              else if (filteredApplications.isEmpty)
                 _emptyState()
               else
                 ...filteredApplications.map(

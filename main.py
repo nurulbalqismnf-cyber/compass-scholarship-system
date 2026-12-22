@@ -371,14 +371,14 @@ def run_ai_matchmaking(student_id: int):
             results = recommend_for_student(student, scholarships)
 
             connection.execute(text("DELETE FROM MATCHMAKING WHERE student_ID = :sid"),
-                               {"sid": student_id})
+                            {"sid": student_id})
             for r in results:
                 connection.execute(text("""
                     INSERT INTO MATCHMAKING (student_ID, scholarship_ID, TF_IDF_score, ranked_position)
                     VALUES (:sid, :sch, :score, :rank)
                 """), {"sid": student_id, "sch": r["scholarship_id"],
-                       "score": round(r["match_percentage"] / 100, 4),
-                       "rank": r["ranked_position"]})
+                    "score": round(r["match_percentage"] / 100, 4),
+                    "rank": r["ranked_position"]})
 
             matches = []
             for r in results:
@@ -409,8 +409,9 @@ def get_student(student_id: int):
     try:
         with engine.connect() as connection:
             s = connection.execute(text("""
-                SELECT student_ID, student_name, academic_record, financial_information,
-                    cgpa, household_income, skills, extracurricular, experience
+                SELECT student_ID, student_name, student_number, email,
+                    academic_record, financial_information, cgpa,
+                    household_income, skills, extracurricular, experience
                 FROM STUDENT WHERE student_ID = :sid
             """), {"sid": student_id}).mappings().first()
 
@@ -451,6 +452,38 @@ def update_student(student_id: int, profile: StudentProfile):
         return {"status": "Success", "message": "Profile updated"}
     except HTTPException:
         raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/students/{student_id}/applications")
+def get_student_applications(student_id: int):
+    try:
+        with engine.connect() as connection:
+            rows = connection.execute(text("""
+                SELECT a.application_ID,
+                       a.scholarship_ID,
+                       COALESCE(s.title, CONCAT('Scholarship ', a.scholarship_ID)) AS title,
+                       COALESCE(sp.company_name, 'Sponsor') AS organization,
+                       COALESCE(a.tracking_status, 'Submitted') AS tracking_status,
+                       a.submission_date,
+                       a.document_checklist_status
+                FROM APPLICATION a
+                JOIN SCHOLARSHIP s ON s.scholarship_ID = a.scholarship_ID
+                LEFT JOIN SPONSORS sp ON sp.sponsor_ID = s.sponsor_ID
+                WHERE a.student_ID = :sid
+                ORDER BY a.submission_date DESC, a.application_ID DESC
+            """), {"sid": student_id}).mappings().all()
+
+            applications = []
+            for r in rows:
+                d = dict(r)
+                if d["submission_date"] is not None:
+                    d["submission_date"] = d["submission_date"].strftime("%d %B %Y")
+                else:
+                    d["submission_date"] = "Not available"
+                applications.append(d)
+
+            return {"status": "Success", "applications": applications}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

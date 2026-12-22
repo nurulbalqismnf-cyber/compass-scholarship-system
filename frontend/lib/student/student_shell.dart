@@ -23,7 +23,11 @@ class _StudentShellState extends State<StudentShell> {
       HomePage(key: ValueKey('home$refresh'), onGo: go),
       ExplorePage(key: ValueKey('explore$refresh')),
       const MyApplicationsPage(),
-      ProfilePage(onSaved: () => setState(() => refresh++)),
+      ProfilePage(onSaved: () => setState(() {
+        refresh++;
+        tab = 1; // jumps straight to Explore matches!
+  }),
+),
     ];
 
     return Scaffold(
