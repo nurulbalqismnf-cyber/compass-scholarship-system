@@ -1,7 +1,9 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:file_picker/file_picker.dart';
-import 'dart:convert';
 import 'package:http/http.dart' as http;
+
 import '../core/api_config.dart';
 
 const Color primaryBlue = Color(0xFF4355B9);
@@ -21,9 +23,18 @@ class MyApplicationsPage extends StatefulWidget {
 class _MyApplicationsPageState extends State<MyApplicationsPage> {
   String selectedStatus = 'All';
 
-    List<Map<String, dynamic>> applications = [];
+  List<Map<String, dynamic>> applications = [];
   bool isLoading = true;
   String? loadError;
+
+  final List<String> statuses = [
+    'All',
+    'Submitted',
+    'Shortlisted',
+    'In Review',
+    'Approved',
+    'Rejected',
+  ];
 
   @override
   void initState() {
@@ -33,17 +44,38 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
 
   double _statusProgress(String status) {
     switch (status) {
+      case 'Submitted':
+        return 0.25;
+      case 'Shortlisted':
+        return 0.50;
+      case 'In Review':
+        return 0.75;
       case 'Approved':
       case 'Rejected':
         return 1.0;
-      case 'In Review':
-        return 0.65;
       default:
-        return 0.35;
+        return 0.25;
+    }
+  }
+
+  Color statusColor(String status) {
+    switch (status) {
+      case 'Approved':
+        return Colors.green;
+      case 'Rejected':
+        return Colors.red;
+      case 'In Review':
+        return Colors.orange;
+      case 'Shortlisted':
+        return secondaryTeal;
+      default:
+        return primaryBlue;
     }
   }
 
   Future<void> _loadApplications() async {
+    if (!mounted) return;
+
     setState(() {
       isLoading = true;
       loadError = null;
@@ -51,47 +83,54 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
 
     try {
       final res = await http
-          .get(Uri.parse('$baseUrl/students/$demoStudentId/applications'))
+          .get(
+            Uri.parse(
+              '$baseUrl/students/$demoStudentId/applications',
+            ),
+          )
           .timeout(const Duration(seconds: 8));
-      if (res.statusCode != 200) throw Exception('Server error ${res.statusCode}');
+
+      if (res.statusCode != 200) {
+        throw Exception('Server error ${res.statusCode}');
+      }
 
       final data = jsonDecode(res.body) as Map<String, dynamic>;
+
       final items = (data['applications'] as List).map((raw) {
         final m = raw as Map<String, dynamic>;
-        final status = (m['tracking_status'] ?? 'Submitted') as String;
+        final status =
+            (m['tracking_status'] ?? 'Submitted').toString();
+
         return <String, dynamic>{
           'application_ID': m['application_ID'],
           'scholarship_ID': m['scholarship_ID'],
-          'name': (m['title'] ?? 'Scholarship') as String,
-          'organization': (m['organization'] ?? 'Sponsor') as String,
+          'name': (m['title'] ?? 'Scholarship').toString(),
+          'organization':
+              (m['organization'] ?? 'Sponsor').toString(),
           'status': status,
-          'date': (m['submission_date'] ?? 'Not available') as String,
+          'date':
+              (m['submission_date'] ?? 'Not available').toString(),
           'progress': _statusProgress(status),
           'color': statusColor(status),
         };
       }).toList();
 
       if (!mounted) return;
+
       setState(() {
         applications = items;
         isLoading = false;
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
         isLoading = false;
-        loadError = 'Could not load applications. Is uvicorn running?';
+        loadError =
+            'Could not load applications. Is the backend running?';
       });
     }
   }
-
-  final List<String> statuses = [
-    'All',
-    'Submitted',
-    'In Review',
-    'Approved',
-    'Rejected',
-  ];
 
   List<Map<String, dynamic>> get filteredApplications {
     if (selectedStatus == 'All') {
@@ -104,7 +143,7 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
         .toList();
   }
 
-  void openNewApplication() async {
+  Future<void> openNewApplication() async {
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
@@ -112,24 +151,31 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
       ),
     );
 
+    if (!mounted) return;
+
     if (result != null && result is Map<String, dynamic>) {
       setState(() {
         applications.insert(0, result);
       });
     }
+
+    await _loadApplications();
   }
 
-  Color statusColor(String status) {
-    switch (status) {
-      case 'Approved':
-        return Colors.green;
-      case 'Rejected':
-        return Colors.red;
-      case 'In Review':
-        return Colors.orange;
-      default:
-        return primaryBlue;
-    }
+  Future<void> _openDetails(
+    Map<String, dynamic> application,
+  ) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ApplicationDetailsPage(
+          application: application,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    await _loadApplications();
   }
 
   @override
@@ -137,9 +183,11 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
     final submitted = applications
         .where((a) => a['status'] == 'Submitted')
         .length;
-    final inReview = applications
-        .where((a) => a['status'] == 'In Review')
+
+    final shortlisted = applications
+        .where((a) => a['status'] == 'Shortlisted')
         .length;
+
     final approved = applications
         .where((a) => a['status'] == 'Approved')
         .length;
@@ -157,134 +205,161 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
           ),
         ),
         centerTitle: false,
+        actions: [
+          IconButton(
+            onPressed: isLoading ? null : _loadApplications,
+            tooltip: 'Refresh applications',
+            icon: const Icon(
+              Icons.refresh,
+              color: navy,
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Track your scholarship applications',
-                style: TextStyle(
-                  color: grey,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: _summaryCard(
-                      'Submitted',
-                      submitted.toString(),
-                      primaryBlue,
-                      Icons.send_outlined,
-                    ),
+        child: RefreshIndicator(
+          onRefresh: _loadApplications,
+          color: primaryBlue,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Track your scholarship applications',
+                  style: TextStyle(
+                    color: grey,
+                    fontSize: 14,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _summaryCard(
-                      'In Review',
-                      inReview.toString(),
-                      Colors.orange,
-                      Icons.hourglass_empty,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _summaryCard(
-                      'Approved',
-                      approved.toString(),
-                      Colors.green,
-                      Icons.check_circle_outline,
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 28),
-
-              const Text(
-                'Your Applications',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: navy,
                 ),
-              ),
 
-              const SizedBox(height: 14),
+                const SizedBox(height: 20),
 
-              SizedBox(
-                height: 40,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: statuses.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(width: 8),
-                  itemBuilder: (context, index) {
-                    final status = statuses[index];
-                    final isSelected = selectedStatus == status;
-
-                    return ChoiceChip(
-                      label: Text(status),
-                      selected: isSelected,
-                      onSelected: (_) {
-                        setState(() {
-                          selectedStatus = status;
-                        });
-                      },
-                      selectedColor: primaryBlue,
-                      backgroundColor: Colors.white,
-                      labelStyle: TextStyle(
-                        color: isSelected
-                            ? Colors.white
-                            : grey,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      side: BorderSide(
-                        color: isSelected
-                            ? primaryBlue
-                            : lightBorder,
-                      ),
-                    );
-                  },
-                ),
-              ),
-
-              const SizedBox(height: 18),
-
-                            if (isLoading)
-                const Padding(
-                  padding: EdgeInsets.all(30),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (loadError != null)
-                Column(
+                Row(
                   children: [
-                    Text(loadError!, style: const TextStyle(color: grey)),
-                    TextButton(
-                      onPressed: _loadApplications,
-                      child: const Text('Try again'),
+                    Expanded(
+                      child: _summaryCard(
+                        'Submitted',
+                        submitted.toString(),
+                        primaryBlue,
+                        Icons.send_outlined,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _summaryCard(
+                        'Shortlisted',
+                        shortlisted.toString(),
+                        secondaryTeal,
+                        Icons.star_outline,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _summaryCard(
+                        'Approved',
+                        approved.toString(),
+                        Colors.green,
+                        Icons.check_circle_outline,
+                      ),
                     ),
                   ],
-                )
-              else if (filteredApplications.isEmpty)
-                _emptyState()
-              else
-                ...filteredApplications.map(
-                  (application) => _applicationCard(application),
                 ),
-            ],
+
+                const SizedBox(height: 28),
+
+                const Text(
+                  'Your Applications',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: navy,
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                SizedBox(
+                  height: 40,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: statuses.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final status = statuses[index];
+                      final isSelected =
+                          selectedStatus == status;
+
+                      return ChoiceChip(
+                        label: Text(status),
+                        selected: isSelected,
+                        onSelected: (_) {
+                          setState(() {
+                            selectedStatus = status;
+                          });
+                        },
+                        selectedColor: primaryBlue,
+                        backgroundColor: Colors.white,
+                        labelStyle: TextStyle(
+                          color: isSelected
+                              ? Colors.white
+                              : grey,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        side: BorderSide(
+                          color: isSelected
+                              ? primaryBlue
+                              : lightBorder,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+
+                const SizedBox(height: 18),
+
+                if (isLoading)
+                  const Padding(
+                    padding: EdgeInsets.all(30),
+                    child: Center(
+                      child: CircularProgressIndicator(),
+                    ),
+                  )
+                else if (loadError != null)
+                  Column(
+                    children: [
+                      Text(
+                        loadError!,
+                        style: const TextStyle(color: grey),
+                        textAlign: TextAlign.center,
+                      ),
+                      TextButton(
+                        onPressed: _loadApplications,
+                        child: const Text('Try again'),
+                      ),
+                    ],
+                  )
+                else if (filteredApplications.isEmpty)
+                  _emptyState()
+                else
+                  ...filteredApplications.map(
+                    (application) =>
+                        _applicationCard(application),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: openNewApplication,
         backgroundColor: primaryBlue,
-        icon: const Icon(Icons.add, color: Colors.white),
+        icon: const Icon(
+          Icons.add,
+          color: Colors.white,
+        ),
         label: const Text(
           'New Application',
           style: TextStyle(color: Colors.white),
@@ -302,7 +377,7 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
     return Container(
       padding: const EdgeInsets.symmetric(
         vertical: 16,
-        horizontal: 10,
+        horizontal: 6,
       ),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -326,7 +401,7 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
             title,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 10,
               color: grey,
             ),
           ),
@@ -335,7 +410,9 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
     );
   }
 
-  Widget _applicationCard(Map<String, dynamic> application) {
+  Widget _applicationCard(
+    Map<String, dynamic> application,
+  ) {
     final status = application['status'] as String;
     final color = statusColor(status);
 
@@ -423,7 +500,7 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
                 ),
               ),
               Text(
-                '${((application['progress'] as double) * 100).round()}%',
+                '${((application['progress'] as num).toDouble() * 100).round()}%',
                 style: const TextStyle(
                   color: navy,
                   fontWeight: FontWeight.bold,
@@ -436,7 +513,7 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
           const SizedBox(height: 8),
 
           LinearProgressIndicator(
-            value: application['progress'],
+            value: (application['progress'] as num).toDouble(),
             backgroundColor: lightBorder,
             color: color,
             minHeight: 7,
@@ -463,16 +540,7 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
                 ),
               ),
               TextButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ApplicationDetailsPage(
-                        application: application,
-                      ),
-                    ),
-                  );
-                },
+                onPressed: () => _openDetails(application),
                 child: const Text(
                   'View Details',
                   style: TextStyle(
@@ -524,7 +592,9 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
   }
 }
 
+// ============================================================
 // NEW APPLICATION PAGE
+// ============================================================
 
 class NewApplicationPage extends StatefulWidget {
   const NewApplicationPage({super.key});
@@ -565,18 +635,21 @@ class _NewApplicationPageState
     super.dispose();
   }
 
-Future<void> pickDocument(String documentName) async {
-  final files = await FilePicker.pickFiles(
+  Future<void> pickDocument(String documentName) async {
+    final result = await FilePicker.pickFiles(
     type: FileType.custom,
     allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
   );
+  
+  if (result.isEmpty) return;
 
-  if (files.isNotEmpty) {
-    setState(() {
-      uploadedDocuments[documentName] = files.first;
-    });
-  }
+  if (!mounted) return;
+
+  setState(() {
+    uploadedDocuments[documentName] = result.first;
+  });
 }
+
   void reviewApplication() {
     if (!formKey.currentState!.validate()) {
       return;
@@ -696,7 +769,9 @@ Future<void> pickDocument(String documentName) async {
                   validator: (value) {
                     final cgpa = double.tryParse(value ?? '');
 
-                    if (cgpa == null || cgpa < 0 || cgpa > 4) {
+                    if (cgpa == null ||
+                        cgpa < 0 ||
+                        cgpa > 4) {
                       return 'Enter a valid CGPA between 0 and 4.';
                     }
                     return null;
@@ -766,9 +841,8 @@ Future<void> pickDocument(String documentName) async {
                 const SizedBox(height: 16),
 
                 ...uploadedDocuments.keys.map(
-                  (documentName) => _documentUploadCard(
-                    documentName,
-                  ),
+                  (documentName) =>
+                      _documentUploadCard(documentName),
                 ),
 
                 const SizedBox(height: 28),
@@ -907,7 +981,9 @@ Future<void> pickDocument(String documentName) async {
   }
 }
 
+// ============================================================
 // APPLICATION REVIEW PAGE
+// ============================================================
 
 class ApplicationReviewPage extends StatelessWidget {
   final String studentName;
@@ -935,7 +1011,7 @@ class ApplicationReviewPage extends StatelessWidget {
               : 'Yayasan Khazanah',
       'status': 'Submitted',
       'date': 'Today',
-      'progress': 0.35,
+      'progress': 0.25,
       'color': primaryBlue,
       'studentName': studentName,
       'email': email,
@@ -943,7 +1019,11 @@ class ApplicationReviewPage extends StatelessWidget {
       'uploadedDocuments': documents,
     };
 
-    Navigator.popUntil(context, (route) => route.isFirst);
+    Navigator.popUntil(
+      context,
+      (route) => route.isFirst,
+    );
+
     Navigator.pop(context, application);
   }
 
@@ -1005,7 +1085,10 @@ class ApplicationReviewPage extends StatelessWidget {
               _reviewSection(
                 'Scholarship',
                 [
-                  _reviewRow('Selected Scholarship', scholarship),
+                  _reviewRow(
+                    'Selected Scholarship',
+                    scholarship,
+                  ),
                 ],
               ),
 
@@ -1109,7 +1192,9 @@ class ApplicationReviewPage extends StatelessWidget {
   }
 }
 
+// ============================================================
 // APPLICATION DETAILS PAGE
+// ============================================================
 
 class ApplicationDetailsPage extends StatelessWidget {
   final Map<String, dynamic> application;
@@ -1124,7 +1209,8 @@ class ApplicationDetailsPage extends StatelessWidget {
     final status = application['status'] as String;
 
     final documents =
-        application['uploadedDocuments'] as Map<String, PlatformFile?>?;
+        application['uploadedDocuments']
+            as Map<String, PlatformFile?>?;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FC),
@@ -1211,13 +1297,23 @@ class ApplicationDetailsPage extends StatelessWidget {
               ),
 
               _timelineItem(
+                'Shortlisted',
+                status == 'Shortlisted'
+                    ? 'Your application has been shortlisted by the sponsor.'
+                    : 'Waiting for the sponsor to shortlist your application.',
+                status == 'Shortlisted' ||
+                    status == 'In Review' ||
+                    status == 'Approved',
+                Icons.star_outline,
+              ),
+
+              _timelineItem(
                 'Under Review',
                 status == 'In Review'
                     ? 'Your application is being reviewed.'
                     : 'Pending review.',
                 status == 'In Review' ||
-                    status == 'Approved' ||
-                    status == 'Rejected',
+                    status == 'Approved',
                 Icons.rate_review_outlined,
               ),
 
@@ -1304,6 +1400,9 @@ class ApplicationDetailsPage extends StatelessWidget {
         break;
       case 'In Review':
         color = Colors.orange;
+        break;
+      case 'Shortlisted':
+        color = secondaryTeal;
         break;
       default:
         color = primaryBlue;
