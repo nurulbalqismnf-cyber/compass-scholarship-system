@@ -597,29 +597,38 @@ def create_student(profile: StudentProfile):
 
 # __________SCHOLARSHIP MANAGEMENT___________
 
-# GET: Retrieve all scholarships
+
+# GET: Retrieve scholarships
 @app.get("/scholarships")
-def get_scholarships():
+def get_scholarships(sponsor_id: Optional[int] = None):
     try:
-        #open connection to mysql database
         with engine.connect() as connection:
 
-            # execute sql query to retrieve all scholarship records
-            result = connection.execute(text("SELECT * FROM SCHOLARSHIP"))
+            if sponsor_id is not None:
+                # Retrieve scholarships belonging to this sponsor only
+                result = connection.execute(
+                    text("""
+                        SELECT *
+                        FROM SCHOLARSHIP
+                        WHERE sponsor_ID = :sponsor_id
+                    """),
+                    {"sponsor_id": sponsor_id}
+                )
+            else:
+                # Without sponsor_id, retrieve all scholarships
+                # This keeps the student Explore page working
+                result = connection.execute(
+                    text("SELECT * FROM SCHOLARSHIP")
+                )
 
-            # convert retrieved records into list of dictionaries
-            # each dictionary represents one scholarship
+            scholarships = result.mappings().all()
 
-            scholarships = result.mappings().all()  # use mappings() to get dict-like rows
-
-            # return the list of scholarships as JSON
             return {
                 "status": "Success",
                 "scholarships": scholarships
             }
 
     except Exception as e:
-        # if any error occurs, return a 500 error with the message
         raise HTTPException(status_code=500, detail=str(e))
 
 # GET: Retrieve a specific scholarship by ID
