@@ -4,6 +4,10 @@ USE compass_db;
 CREATE TABLE STUDENT (
     student_ID INT AUTO_INCREMENT PRIMARY KEY,
     student_name VARCHAR(255) NOT NULL,
+    student_number VARCHAR(50),
+    university VARCHAR(255),
+    email VARCHAR(255),
+    password_hash VARCHAR(255),
     academic_record TEXT,
     financial_information TEXT,
     cgpa DECIMAL(3, 2),

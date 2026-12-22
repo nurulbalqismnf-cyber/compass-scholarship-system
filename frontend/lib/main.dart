@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'auth/landing_page.dart';
 import 'auth/register_page.dart';
 import 'auth/sign_in_page.dart';
 import 'sponsor/sponsor_shell.dart';
 import 'student/student_shell.dart';
-
 void main() {
   runApp(const CompassApp());
 }
