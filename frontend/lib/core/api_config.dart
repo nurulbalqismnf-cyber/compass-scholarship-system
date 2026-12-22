@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-const demoStudentId = 1;
+int demoStudentId = 1;
 
 String get baseUrl =>
     (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)

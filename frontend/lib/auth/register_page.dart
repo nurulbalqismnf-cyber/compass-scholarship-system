@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'sign_in_page.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../core/api_config.dart';
 
 class RegisterPage extends StatefulWidget {
   final bool isSponsor;
@@ -111,29 +114,45 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 
-  void register() {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    Future<void> register() async {
+    if (!_formKey.currentState!.validate()) return;
 
     if (passwordController.text != confirmPasswordController.text) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Passwords do not match. Please try again.'),
-        ),
+        const SnackBar(content: Text('Passwords do not match. Please try again.')),
       );
       return;
     }
 
     if (passwordController.text.length < 8) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Password must contain at least 8 characters.'),
-        ),
+        const SnackBar(content: Text('Password must contain at least 8 characters.')),
       );
       return;
     }
 
+    if (!widget.isSponsor) {
+      try {
+        final res = await http
+            .post(
+              Uri.parse('$baseUrl/students'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({'student_name': nameController.text.trim()}),
+            )
+            .timeout(const Duration(seconds: 8));
+        if (res.statusCode != 200) throw Exception('Server error ${res.statusCode}');
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        demoStudentId = data['student_ID'] as int;
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not create student. Is uvicorn running?')),
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
     final route = widget.isSponsor ? '/sponsor' : '/student';
     Navigator.pushNamedAndRemoveUntil(context, route, (_) => false);
   }

@@ -239,6 +239,22 @@ def update_student(student_id: int, profile: StudentProfile):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+@app.post("/students")
+def create_student(profile: StudentProfile):
+    try:
+        name = (profile.student_name or "").strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Name cannot be empty")
+        with engine.begin() as connection:
+            result = connection.execute(
+                text("INSERT INTO STUDENT (student_name) VALUES (:name)"),
+                {"name": name},
+            )
+            return {"status": "Success", "student_ID": result.lastrowid}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 # __________SCHOLARSHIP MANAGEMENT___________
 
