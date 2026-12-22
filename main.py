@@ -313,6 +313,97 @@ def login_student(student: StudentLogin):
             detail=str(e)
         )
 
+# __________SPONSOR REGISTRATION & LOGIN___________
+
+class SponsorRegistration(BaseModel):
+    company_name: str = Field(min_length=1, max_length=255)
+    contact_info: str = Field(min_length=1, max_length=255)
+    email: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=8)
+
+
+class SponsorLogin(BaseModel):
+    email: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=1)
+
+
+@app.post("/register/sponsor")
+def register_sponsor(sponsor: SponsorRegistration):
+    try:
+        company_name = sponsor.company_name.strip()
+        contact_info = sponsor.contact_info.strip()
+        email = sponsor.email.strip().lower()
+
+        if not company_name or not contact_info or not email:
+            raise HTTPException(status_code=400, detail="All registration fields are required.")
+
+        hashed_password = hash_password(sponsor.password)
+
+        with engine.begin() as connection:
+            existing = connection.execute(
+                text("SELECT sponsor_ID FROM SPONSORS WHERE email = :email"),
+                {"email": email},
+            ).first()
+            if existing:
+                raise HTTPException(status_code=409, detail="Email address is already registered.")
+
+            result = connection.execute(
+                text("""
+                    INSERT INTO SPONSORS (company_name, contact_info, email, password_hash)
+                    VALUES (:company_name, :contact_info, :email, :password_hash)
+                """),
+                {
+                    "company_name": company_name,
+                    "contact_info": contact_info,
+                    "email": email,
+                    "password_hash": hashed_password,
+                },
+            )
+            new_sponsor_id = result.lastrowid
+
+        return {
+            "status": "Success",
+            "message": "Sponsor registered successfully.",
+            "sponsor_ID": new_sponsor_id,
+            "company_name": company_name,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/login/sponsor")
+def login_sponsor(sponsor: SponsorLogin):
+    email = sponsor.email.strip().lower()
+    try:
+        with engine.connect() as connection:
+            result = connection.execute(
+                text("""
+                    SELECT sponsor_ID, company_name, password_hash
+                    FROM SPONSORS
+                    WHERE email = :email
+                """),
+                {"email": email},
+            ).mappings().first()
+
+            if result is None or not result["password_hash"]:
+                raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+            if not verify_password(sponsor.password, result["password_hash"]):
+                raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+            return {
+                "status": "Success",
+                "message": "Login successful.",
+                "sponsor_ID": result["sponsor_ID"],
+                "company_name": result["company_name"],
+            }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 # __________AI MATCHING ENDPOINT___________
 @app.post("/matchmaking/{student_id}")
 @app.post("/matchmaking/{student_id}")

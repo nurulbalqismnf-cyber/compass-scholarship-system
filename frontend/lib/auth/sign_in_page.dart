@@ -1,13 +1,14 @@
-
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import '../core/api_config.dart';
 
 class SignInPage extends StatefulWidget {
-  const SignInPage({super.key});
+  final bool isSponsor;
+  const SignInPage({super.key, this.isSponsor = false});
 
   static const Color primary = Color(0xFF4355B9);
+  static const Color secondary = Color(0xFF0DAB9B);
   static const Color navy = Color(0xFF172448);
   static const Color grey = Color(0xFF7D8799);
 
@@ -21,6 +22,9 @@ class _SignInPageState extends State<SignInPage> {
 
   bool hidePassword = true;
   bool isSigningIn = false;
+
+  Color get accentColor =>
+      widget.isSponsor ? SignInPage.secondary : SignInPage.primary;
 
   @override
   void dispose() {
@@ -43,8 +47,9 @@ class _SignInPageState extends State<SignInPage> {
     setState(() => isSigningIn = true);
 
     try {
+      final endpoint = widget.isSponsor ? '/login/sponsor' : '/login/student';
       final response = await http.post(
-        Uri.parse('$baseUrl/login/student'),
+        Uri.parse('$baseUrl$endpoint'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'email': email,
@@ -54,19 +59,17 @@ class _SignInPageState extends State<SignInPage> {
 
       final data = jsonDecode(response.body);
 
-      debugPrint('LOGIN STATUS: ${response.statusCode}');
-      debugPrint('LOGIN RESPONSE: ${response.body}');
-
       if (!mounted) return;
 
-        if (response.statusCode == 200) {
-          demoStudentId = data['student_ID'] as int;
-          Navigator.pushNamedAndRemoveUntil(
-            context,
-            '/student',
-            (_) => false,
-          );
+      if (response.statusCode == 200) {
+        if (widget.isSponsor) {
+          currentSponsorId = data['sponsor_ID'] as int;
+          Navigator.pushNamedAndRemoveUntil(context, '/sponsor', (_) => false);
         } else {
+          demoStudentId = data['student_ID'] as int;
+          Navigator.pushNamedAndRemoveUntil(context, '/student', (_) => false);
+        }
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(data['detail'] ?? 'Invalid email or password.'),
@@ -88,10 +91,12 @@ class _SignInPageState extends State<SignInPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isSponsor = widget.isSponsor;
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: isSponsor ? const Color(0xFFF0FAF8) : Colors.white,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: isSponsor ? const Color(0xFFF0FAF8) : Colors.white,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: SignInPage.navy),
@@ -113,19 +118,23 @@ class _SignInPageState extends State<SignInPage> {
                         Container(
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEEF0F8),
+                            color: isSponsor
+                                ? const Color(0xFFE0F7F1)
+                                : const Color(0xFFEEF0F8),
                             borderRadius: BorderRadius.circular(20),
                           ),
-                          child: const Icon(
-                            Icons.school_outlined,
-                            color: SignInPage.primary,
+                          child: Icon(
+                            isSponsor
+                                ? Icons.business_outlined
+                                : Icons.school_outlined,
+                            color: accentColor,
                             size: 42,
                           ),
                         ),
                         const SizedBox(height: 16),
-                        const Text(
-                          'COMPASS',
-                          style: TextStyle(
+                        Text(
+                          isSponsor ? 'SPONSOR PORTAL' : 'COMPASS',
+                          style: const TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.bold,
                             color: SignInPage.navy,
@@ -136,18 +145,20 @@ class _SignInPageState extends State<SignInPage> {
                     ),
                   ),
                   const SizedBox(height: 40),
-                  const Text(
-                    'Welcome Back!',
-                    style: TextStyle(
+                  Text(
+                    isSponsor ? 'Sponsor Sign In' : 'Welcome Back!',
+                    style: const TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
                       color: SignInPage.navy,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Sign in to continue to your COMPASS account.',
-                    style: TextStyle(color: SignInPage.grey, fontSize: 14),
+                  Text(
+                    isSponsor
+                        ? 'Sign in to manage scholarships and review ranked applicants.'
+                        : 'Sign in to continue to your COMPASS account.',
+                    style: const TextStyle(color: SignInPage.grey, fontSize: 14),
                   ),
                   const SizedBox(height: 30),
                   const Text(
@@ -208,7 +219,7 @@ class _SignInPageState extends State<SignInPage> {
                     child: ElevatedButton(
                       onPressed: isSigningIn ? null : signIn,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: SignInPage.primary,
+                        backgroundColor: accentColor,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
@@ -216,12 +227,10 @@ class _SignInPageState extends State<SignInPage> {
                         ),
                       ),
                       child: isSigningIn
-                          ? const CircularProgressIndicator(
-                              color: Colors.white,
-                            )
-                          : const Text(
-                              'Sign In',
-                              style: TextStyle(
+                          ? const CircularProgressIndicator(color: Colors.white)
+                          : Text(
+                              isSponsor ? 'Sign In as Sponsor' : 'Sign In',
+                              style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -238,12 +247,15 @@ class _SignInPageState extends State<SignInPage> {
                       ),
                       TextButton(
                         onPressed: () {
-                          Navigator.pushNamed(context, '/register');
+                          Navigator.pushNamed(
+                            context,
+                            isSponsor ? '/sponsor/register' : '/register',
+                          );
                         },
-                        child: const Text(
+                        child: Text(
                           'Register',
                           style: TextStyle(
-                            color: SignInPage.primary,
+                            color: accentColor,
                             fontWeight: FontWeight.bold,
                           ),
                         ),

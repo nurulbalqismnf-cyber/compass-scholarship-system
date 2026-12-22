@@ -127,33 +127,34 @@ class _RegisterPageState extends State<RegisterPage> {
     if (isRegistering) return;
     if (!_formKey.currentState!.validate()) return;
 
-    // Sponsor registration is not connected to the backend yet.
-    if (widget.isSponsor) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Sponsor registration is not connected yet.'),
-        ),
-      );
-      return;
-    }
-
     setState(() {
       isRegistering = true;
     });
 
     try {
+      final endpoint =
+          widget.isSponsor ? '/register/sponsor' : '/register/student';
+      final body = widget.isSponsor
+          ? {
+              'company_name': nameController.text.trim(),
+              'contact_info': contactController.text.trim(),
+              'email': emailController.text.trim(),
+              'password': passwordController.text,
+            }
+          : {
+              'student_name': nameController.text.trim(),
+              'student_number': studentIdController.text.trim(),
+              'university': universityController.text.trim(),
+              'email': emailController.text.trim(),
+              'password': passwordController.text,
+            };
+
       final response = await http.post(
-        Uri.parse('$baseUrl/register/student'),
+        Uri.parse('$baseUrl$endpoint'),
         headers: {
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({
-          'student_name': nameController.text.trim(),
-          'student_number': studentIdController.text.trim(),
-          'university': universityController.text.trim(),
-          'email': emailController.text.trim(),
-          'password': passwordController.text,
-        }),
+        body: jsonEncode(body),
       );
 
       final responseData = jsonDecode(response.body);
@@ -164,7 +165,7 @@ class _RegisterPageState extends State<RegisterPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              responseData['message'] ?? 'Student registered successfully!',
+              responseData['message'] ?? 'Registered successfully!',
             ),
             backgroundColor: Colors.green,
           ),
@@ -172,7 +173,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
         Navigator.pushNamedAndRemoveUntil(
           context,
-          '/signin',
+          widget.isSponsor ? '/sponsor/signin' : '/signin',
           (_) => false,
         );
       } else {
@@ -378,7 +379,9 @@ class _RegisterPageState extends State<RegisterPage> {
                                 Navigator.pushReplacement(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => const SignInPage(),
+                                    builder: (_) => SignInPage(
+                                      isSponsor: widget.isSponsor,
+                                    ),
                                   ),
                                 );
                               },

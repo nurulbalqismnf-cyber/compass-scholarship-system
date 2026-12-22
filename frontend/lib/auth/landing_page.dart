@@ -459,7 +459,10 @@ class _LandingPageState extends State<LandingPage> {
                   ),
                 ),
                 childrenPadding: const EdgeInsets.fromLTRB(
-                  16, 0, 16, 18,
+                  16,
+                  0,
+                  16,
+                  18,
                 ),
                 children: [
                   Text(
@@ -512,24 +515,31 @@ class _LandingPageState extends State<LandingPage> {
             style: TextStyle(color: Colors.white70),
           ),
           const SizedBox(height: 25),
-                        FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: LandingPage.primary,
-                ),
-                onPressed: _openRegister,
-                child: const Text('Register'),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: LandingPage.primary,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 25,
+                vertical: 17,
               ),
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  foregroundColor: LandingPage.secondary,
-                ),
-                onPressed: () =>
-                    Navigator.pushNamed(context, '/sponsor/register'),
-                icon: const Icon(Icons.business_outlined, size: 18),
-                label: const Text('Sponsor Portal'),
-              ),
-            ],
-          ));
+            ),
+            onPressed: _openRegister,
+            child: const Text('Register'),
+          ),
+          const SizedBox(height: 12),
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () =>
+                Navigator.pushNamed(context, '/sponsor/signin'),
+            icon: const Icon(Icons.business_outlined, size: 18),
+            label: const Text('Sponsor Portal'),
+          ),
+        ],
+      ),
+    );
   }
 
   // FOOTER
