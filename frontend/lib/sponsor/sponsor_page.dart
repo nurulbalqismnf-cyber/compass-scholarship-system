@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -23,16 +22,29 @@ class _Sch {
 // ============================================================
 
 class _Applicant {
+  final int applicationId;
   final int studentId;
   final String name;
   final String status;
   final double score;
 
-  _Applicant(this.studentId, this.name, this.status, this.score);
+  _Applicant(
+    this.applicationId,
+    this.studentId,
+    this.name,
+    this.status,
+    this.score,
+  );
 }
+
+// ============================================================
+// APPLICATION STATUS COLOURS
+// ============================================================
 
 Color _statusColor(String status) {
   switch (status) {
+    case 'Shortlisted':
+      return const Color(0xFF0DAB9B);
     case 'In Review':
       return const Color(0xFFD97706);
     case 'Approved':
@@ -59,10 +71,9 @@ class _SponsorPageState extends State<SponsorPage> {
   late Future<List<_Sch>> schFuture;
 
   Future<List<_Applicant>>? appFuture;
+  Future<List<_Applicant>>? sponsorApplicantsFuture;
 
   int? selected;
-
-  final shortlisted = <int>{};
 
   @override
   void initState() {
@@ -90,18 +101,18 @@ class _SponsorPageState extends State<SponsorPage> {
         .timeout(const Duration(seconds: 8));
 
     if (res.statusCode != 200) {
-      throw Exception('Server error ${res.statusCode}');
+      throw Exception('Server error ${res.statusCode}: ${res.body}');
     }
 
     final d = jsonDecode(res.body) as Map<String, dynamic>;
 
     final list = (d['scholarships'] as List).map((s) {
       final m = s as Map<String, dynamic>;
-      final id = m['scholarship_ID'] as int;
+      final id = (m['scholarship_ID'] as num).toInt();
 
       return _Sch(
         id,
-        (m['title'] ?? 'Scholarship $id') as String,
+        m['title']?.toString() ?? 'Scholarship $id',
         m,
       );
     }).toList();
@@ -112,9 +123,13 @@ class _SponsorPageState extends State<SponsorPage> {
           : list.first.id;
 
       appFuture = _loadApplicants(selected!);
+
+      sponsorApplicantsFuture =
+          _loadAllSponsorApplicants(list);
     } else {
       selected = null;
       appFuture = null;
+      sponsorApplicantsFuture = Future.value([]);
     }
 
     return list;
@@ -125,45 +140,133 @@ class _SponsorPageState extends State<SponsorPage> {
   // ==========================================================
 
   Future<List<_Applicant>> _loadApplicants(int id) async {
-  if (currentSponsorId == null) {
-    throw Exception('No sponsor is logged in. Please sign in again.');
-  }
+    if (currentSponsorId == null) {
+      throw Exception('No sponsor is logged in. Please sign in again.');
+    }
 
-  final uri = Uri.parse(
-    '$baseUrl/scholarships/$id/ranked-applicants',
-  ).replace(
-    queryParameters: {
-      'sponsor_id': currentSponsorId.toString(),
-    },
-  );
-
-  final res = await http
-      .get(uri)
-      .timeout(const Duration(seconds: 8));
-
-  if (res.statusCode != 200) {
-    throw Exception('Server error ${res.statusCode}: ${res.body}');
-  }
-
-  final response = jsonDecode(res.body) as Map<String, dynamic>;
-
-  final applicants = response['applicants'];
-
-  if (applicants == null || applicants is! List) {
-    throw Exception('Invalid applicants response from server.');
-  }
-
-  return applicants.map<_Applicant>((item) {
-    final applicant = item as Map<String, dynamic>;
-
-    return _Applicant(
-      (applicant['student_ID'] as num).toInt(),
-      applicant['student_name']?.toString() ?? 'Unknown Student',
-      applicant['tracking_status']?.toString() ?? 'Submitted',
-      (applicant['match_percentage'] as num).toDouble(),
+    final uri = Uri.parse(
+      '$baseUrl/scholarships/$id/ranked-applicants',
+    ).replace(
+      queryParameters: {
+        'sponsor_id': currentSponsorId.toString(),
+      },
     );
-  }).toList();
-}
+
+    final res = await http
+        .get(uri)
+        .timeout(const Duration(seconds: 8));
+
+    if (res.statusCode != 200) {
+      throw Exception('Server error ${res.statusCode}: ${res.body}');
+    }
+
+    final response = jsonDecode(res.body) as Map<String, dynamic>;
+
+    final applicants = response['applicants'];
+
+    if (applicants == null || applicants is! List) {
+      throw Exception('Invalid applicants response from server.');
+    }
+
+    return applicants.map<_Applicant>((item) {
+      final applicant = item as Map<String, dynamic>;
+
+      return _Applicant(
+        (applicant['application_ID'] as num).toInt(),
+        (applicant['student_ID'] as num).toInt(),
+        applicant['student_name']?.toString() ?? 'Unknown Student',
+        applicant['tracking_status']?.toString() ?? 'Submitted',
+        (applicant['match_percentage'] as num).toDouble(),
+      );
+    }).toList();
+  }
+
+  // ==========================================================
+  // LOAD APPLICANTS FROM ALL SPONSOR SCHOLARSHIPS
+  // ==========================================================
+
+  Future<List<_Applicant>> _loadAllSponsorApplicants(
+    List<_Sch> scholarships,
+  ) async {
+    final results = await Future.wait(
+      scholarships.map(
+        (scholarship) => _loadApplicants(scholarship.id),
+      ),
+    );
+
+    return results.expand((applicants) => applicants).toList();
+  }
+
+  // ==========================================================
+  // UPDATE APPLICATION STATUS
+  // ==========================================================
+
+  Future<void> _updateApplicationStatus(
+    _Applicant applicant,
+    String newStatus,
+  ) async {
+    if (currentSponsorId == null || selected == null) {
+      return;
+    }
+
+    try {
+      final uri = Uri.parse(
+        '$baseUrl/applications/${applicant.applicationId}/status',
+      ).replace(
+        queryParameters: {
+          'sponsor_id': currentSponsorId.toString(),
+        },
+      );
+
+      final res = await http
+          .patch(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'tracking_status': newStatus,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+
+      final responseData = jsonDecode(res.body);
+
+      if (res.statusCode == 200) {
+        final scholarships = await schFuture;
+
+        if (!mounted) return;
+
+        setState(() {
+          appFuture = _loadApplicants(selected!);
+
+          // Refresh statistics across all scholarships.
+          sponsorApplicantsFuture =
+              _loadAllSponsorApplicants(scholarships);
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Application status updated to $newStatus!'),
+            backgroundColor: const Color(0xFF0DAB9B),
+          ),
+        );
+      } else {
+        throw Exception(
+          responseData['detail'] ?? 'Could not update application status.',
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
 
   // ==========================================================
   // REFRESH SCHOLARSHIPS
@@ -376,7 +479,6 @@ class _SponsorPageState extends State<SponsorPage> {
       if (res.statusCode == 200) {
         if (!mounted) return;
 
-        shortlisted.clear();
         _refreshScholarships();
 
         ScaffoldMessenger.of(context).showSnackBar(
@@ -403,49 +505,154 @@ class _SponsorPageState extends State<SponsorPage> {
   }
 
   // ==========================================================
-  // DASHBOARD STATISTICS
+  // OVERVIEW STATISTIC CARD
   // ==========================================================
 
-  Widget _stat(
+  Widget _overviewStat(
     String value,
     String label,
     IconData icon,
     Color color,
   ) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: const Color(0xFFE5E7EB),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: color, size: 24),
-            const SizedBox(height: 12),
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF172448),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12,
-                color: Color(0xFF7D8799),
-              ),
-            ),
-          ],
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFFE5E7EB),
         ),
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Icon(icon, color: color, size: 19),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF172448),
+            ),
+          ),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              color: Color(0xFF7D8799),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ==========================================================
+  // BUILD SPONSOR OVERVIEW STATISTICS
+  // ==========================================================
+
+  Widget _overviewStatistics(List<_Sch> scholarships) {
+    return FutureBuilder<List<_Applicant>>(
+      future: sponsorApplicantsFuture,
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.all(14),
+            child: Center(
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+
+        if (snap.hasError) {
+          return Text(
+            'Unable to load overview statistics: ${snap.error}',
+            style: const TextStyle(
+              color: Colors.red,
+              fontSize: 11,
+            ),
+          );
+        }
+
+        final applicants = snap.data ?? [];
+
+        final totalApplicants = applicants.length;
+
+        final shortlisted = applicants
+            .where((a) => a.status == 'Shortlisted')
+            .length;
+
+        final pendingReview = applicants
+            .where(
+              (a) =>
+                  a.status == 'Submitted' ||
+                  a.status == 'In Review',
+            )
+            .length;
+
+        final approved = applicants
+            .where((a) => a.status == 'Approved')
+            .length;
+
+        final rejected = applicants
+            .where((a) => a.status == 'Rejected')
+            .length;
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 600 ? 3 : 2;
+
+            return GridView.count(
+              crossAxisCount: columns,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.9,
+              children: [
+                _overviewStat(
+                  scholarships.length.toString().padLeft(2, '0'),
+                  'Scholarships',
+                  Icons.school_outlined,
+                  const Color(0xFF4355B9),
+                ),
+                _overviewStat(
+                  totalApplicants.toString().padLeft(2, '0'),
+                  'Total Applicants',
+                  Icons.people_outline,
+                  const Color(0xFF64748B),
+                ),
+                _overviewStat(
+                  shortlisted.toString().padLeft(2, '0'),
+                  'Shortlisted',
+                  Icons.star_outline,
+                  const Color(0xFF0DAB9B),
+                ),
+                _overviewStat(
+                  pendingReview.toString().padLeft(2, '0'),
+                  'Pending Review',
+                  Icons.access_time,
+                  const Color(0xFFD97706),
+                ),
+                _overviewStat(
+                  approved.toString().padLeft(2, '0'),
+                  'Approved',
+                  Icons.check_circle_outline,
+                  const Color(0xFF16A34A),
+                ),
+                _overviewStat(
+                  rejected.toString().padLeft(2, '0'),
+                  'Rejected',
+                  Icons.cancel_outlined,
+                  const Color(0xFFDC2626),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 
@@ -460,31 +667,30 @@ class _SponsorPageState extends State<SponsorPage> {
         const Text(
           'Manage Scholarships',
           style: TextStyle(
-            fontSize: 18,
+            fontSize: 17,
             fontWeight: FontWeight.bold,
             color: Color(0xFF172448),
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 5),
         const Text(
           'View, edit or delete your scholarship listings.',
           style: TextStyle(
-            fontSize: 12,
+            fontSize: 11,
             color: Color(0xFF7D8799),
           ),
         ),
-        const SizedBox(height: 14),
-
+        const SizedBox(height: 12),
         if (scholarships.isEmpty)
           const Text('No scholarships available.')
         else
           for (final scholarship in scholarships)
             Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(14),
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: const Color(0xFFE5E7EB),
                 ),
@@ -496,35 +702,41 @@ class _SponsorPageState extends State<SponsorPage> {
                     scholarship.title,
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
-                      fontSize: 15,
+                      fontSize: 14,
                       color: Color(0xFF172448),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 7),
                   Text(
                     'Scholarship ID: ${scholarship.id}',
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: 11,
                       color: Color(0xFF7D8799),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: () =>
                               _showEditScholarship(scholarship),
-                          icon: const Icon(Icons.edit_outlined),
+                          icon: const Icon(
+                            Icons.edit_outlined,
+                            size: 16,
+                          ),
                           label: const Text('Edit'),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: () =>
                               _deleteScholarship(scholarship),
-                          icon: const Icon(Icons.delete_outline),
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 16,
+                          ),
                           label: const Text('Delete'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: Colors.red,
@@ -544,230 +756,267 @@ class _SponsorPageState extends State<SponsorPage> {
   // APPLICANT CARD
   // ==========================================================
 
- Widget _row(int rank, _Applicant applicant) {
-  final isShort = shortlisted.contains(applicant.studentId);
-  final color = _statusColor(applicant.status);
+  Widget _row(int rank, _Applicant applicant) {
+    final color = _statusColor(applicant.status);
 
-  return Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(
-        color: const Color(0xFFE5E7EB),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFFE5E7EB),
+        ),
       ),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: const Color(0xFFEEF0F8),
-              child: Text(
-                '#$rank',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF4355B9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 17,
+                backgroundColor: const Color(0xFFEEF0F8),
+                child: Text(
+                  '#$rank',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                    color: Color(0xFF4355B9),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-
-            Expanded(
-              child: Text(
-                applicant.name,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                  color: Color(0xFF172448),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  applicant.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: Color(0xFF172448),
+                  ),
                 ),
               ),
-            ),
+              Text(
+                '${applicant.score.toStringAsFixed(1)}%',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0DAB9B),
+                ),
+              ),
+            ],
+          ),
 
-            Text(
-              '${applicant.score.toStringAsFixed(1)}%',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0DAB9B),
+          const SizedBox(height: 10),
+
+          const Text(
+            'Application status',
+            style: TextStyle(
+              fontSize: 10,
+              color: Color(0xFF7D8799),
+            ),
+          ),
+          const SizedBox(height: 5),
+
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 9,
+              vertical: 5,
+            ),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              applicant.status,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: color,
               ),
             ),
-          ],
-        ),
+          ),
 
-        const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Application status',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF7D8799),
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      applicant.status,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                ],
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              OutlinedButton.icon(
+                onPressed: applicant.status == 'Shortlisted'
+                    ? null
+                    : () => _updateApplicationStatus(
+                          applicant,
+                          'Shortlisted',
+                        ),
+                icon: const Icon(
+                  Icons.star_outline,
+                  size: 15,
+                ),
+                label: Text(
+                  applicant.status == 'Shortlisted'
+                      ? 'Shortlisted'
+                      : 'Shortlist',
+                ),
               ),
-            ),
 
-            OutlinedButton.icon(
-              onPressed: () {
-                setState(() {
-                  if (isShort) {
-                    shortlisted.remove(applicant.studentId);
-                  } else {
-                    shortlisted.add(applicant.studentId);
-                  }
-                });
-              },
-              icon: Icon(
-                isShort ? Icons.check_circle : Icons.star_outline,
-                size: 17,
+              OutlinedButton.icon(
+                onPressed: applicant.status == 'Approved'
+                    ? null
+                    : () => _updateApplicationStatus(
+                          applicant,
+                          'Approved',
+                        ),
+                icon: const Icon(
+                  Icons.check_circle_outline,
+                  size: 15,
+                ),
+                label: Text(
+                  applicant.status == 'Approved'
+                      ? 'Approved'
+                      : 'Approve',
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF0DAB9B),
+                ),
               ),
-              label: Text(
-                isShort ? 'Shortlisted' : 'Shortlist',
+
+              OutlinedButton.icon(
+                onPressed: applicant.status == 'Rejected'
+                    ? null
+                    : () => _updateApplicationStatus(
+                          applicant,
+                          'Rejected',
+                        ),
+                icon: const Icon(
+                  Icons.cancel_outlined,
+                  size: 15,
+                ),
+                label: Text(
+                  applicant.status == 'Rejected'
+                      ? 'Rejected'
+                      : 'Reject',
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red,
+                ),
               ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-}
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 
   // ==========================================================
   // DISPLAY APPLICANTS
   // ==========================================================
 
   Widget _applicants() {
-  final f = appFuture;
+    final f = appFuture;
 
-  if (f == null) {
-    return const SizedBox();
+    if (f == null) {
+      return const SizedBox();
+    }
+
+    return FutureBuilder<List<_Applicant>>(
+      future: f,
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+
+        if (snap.hasError) {
+          return Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF7ED),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: const Color(0xFFFED7AA),
+              ),
+            ),
+            child: Text(
+              'Unable to load applicants.\n${snap.error}',
+              style: const TextStyle(
+                color: Color(0xFF9A3412),
+                fontSize: 12,
+              ),
+            ),
+          );
+        }
+
+        final apps = snap.data ?? [];
+
+        if (apps.isEmpty) {
+          return Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: const Color(0xFFE5E7EB),
+              ),
+            ),
+            child: const Column(
+              children: [
+                Icon(
+                  Icons.people_outline,
+                  size: 32,
+                  color: Color(0xFF9CA3AF),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  'No ranked applicants yet',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF172448),
+                    fontSize: 13,
+                  ),
+                ),
+                SizedBox(height: 5),
+                Text(
+                  'Applicants will appear here once they '
+                  'have submitted applications and completed matching.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF7D8799),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${apps.length} applicants found',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF7D8799),
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < apps.length; i++)
+              _row(i + 1, apps[i]),
+          ],
+        );
+      },
+    );
   }
 
-  return FutureBuilder<List<_Applicant>>(
-    future: f,
-    builder: (context, snap) {
-      if (snap.connectionState == ConnectionState.waiting) {
-        return const Padding(
-          padding: EdgeInsets.all(30),
-          child: Center(
-            child: CircularProgressIndicator(),
-          ),
-        );
-      }
-
-      if (snap.hasError) {
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFF7ED),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: const Color(0xFFFED7AA),
-            ),
-          ),
-          child: Text(
-            'Unable to load applicants.\n${snap.error}',
-            style: const TextStyle(
-              color: Color(0xFF9A3412),
-              fontSize: 13,
-            ),
-          ),
-        );
-      }
-
-      final apps = snap.data ?? [];
-
-      if (apps.isEmpty) {
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: const Color(0xFFE5E7EB),
-            ),
-          ),
-          child: const Column(
-            children: [
-              Icon(
-                Icons.people_outline,
-                size: 36,
-                color: Color(0xFF9CA3AF),
-              ),
-              SizedBox(height: 10),
-              Text(
-                'No ranked applicants yet',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF172448),
-                ),
-              ),
-              SizedBox(height: 5),
-              Text(
-                'Applicants will appear here once they '
-                'have submitted applications and completed matching.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF7D8799),
-                ),
-              ),
-            ],
-          ),
-        );
-      }
-
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${apps.length} applicants found',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF7D8799),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          for (var i = 0; i < apps.length; i++)
-            _row(i + 1, apps[i]),
-        ],
-      );
-    },
-  );
-}
   // ==========================================================
   // BUILD SPONSOR PAGE
   // ==========================================================
@@ -805,146 +1054,140 @@ class _SponsorPageState extends State<SponsorPage> {
 
         final list = snap.data ?? [];
 
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Text(
-              'SCHOLARSHIP PROVIDER',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF7D8799),
-              ),
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 1100,
             ),
-            const SizedBox(height: 8),
-
-            // Page heading and Add button.
-            Row(
+            child: ListView(
+              padding: const EdgeInsets.all(14),
               children: [
-                const Expanded(
-                  child: Text(
-                    'Sponsor overview',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF172448),
-                    ),
+                const Text(
+                  'SCHOLARSHIP PROVIDER',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF7D8799),
                   ),
                 ),
-                ElevatedButton.icon(
-                  onPressed: _showAddScholarship,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4355B9),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+                const SizedBox(height: 6),
 
-            const SizedBox(height: 18),
-
-            // Dashboard statistics.
-            Row(
-              children: [
-                _stat(
-                  list.length.toString().padLeft(2, '0'),
-                  'Active listings',
-                  Icons.school_outlined,
-                  const Color(0xFF4355B9),
-                ),
-                const SizedBox(width: 10),
-                _stat(
-                  shortlisted.length.toString().padLeft(2, '0'),
-                  'Shortlisted',
-                  Icons.star_outline,
-                  const Color(0xFF0DAB9B),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 24),
-
-            // Scholarship management.
-            _scholarshipManagement(list),
-
-            const SizedBox(height: 24),
-
-            // Ranked applicants heading.
-            const Text(
-              'Ranked applicants',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF172448),
-              ),
-            ),
-            const SizedBox(height: 6),
-
-            const Text(
-              'Only applicants who pass the CGPA and income rules '
-              'are ranked. Review their evidence before any decision.',
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.5,
-                color: Color(0xFF7D8799),
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            if (list.isEmpty)
-              const Text(
-                'No scholarships yet. Add your first scholarship!',
-                style: TextStyle(
-                  color: Color(0xFF7D8799),
-                ),
-              )
-            else ...[
-              // Select scholarship.
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: const Color(0xFFE5E7EB),
-                  ),
-                ),
-                child: DropdownButton<int>(
-                  value: selected,
-                  isExpanded: true,
-                  underline: const SizedBox(),
-                  items: [
-                    for (final scholarship in list)
-                      DropdownMenuItem(
-                        value: scholarship.id,
-                        child: Text(scholarship.title),
+                // PAGE HEADING AND ADD BUTTON
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Sponsor overview',
+                        style: TextStyle(
+                          fontSize: 23,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF172448),
+                        ),
                       ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: _showAddScholarship,
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('Add'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4355B9),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                      ),
+                    ),
                   ],
-                  onChanged: (value) {
-                    if (value == null) return;
-
-                    setState(() {
-                      selected = value;
-                      appFuture = _loadApplicants(value);
-                    });
-                  },
                 ),
-              ),
 
-              const SizedBox(height: 16),
+                const SizedBox(height: 14),
 
-              _applicants(),
-            ],
-          ],
+                // DASHBOARD STATISTICS
+                _overviewStatistics(list),
+
+                const SizedBox(height: 18),
+
+                // SCHOLARSHIP MANAGEMENT
+                _scholarshipManagement(list),
+
+                const SizedBox(height: 18),
+
+                // RANKED APPLICANTS HEADING
+                const Text(
+                  'Ranked applicants',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF172448),
+                  ),
+                ),
+                const SizedBox(height: 5),
+
+                const Text(
+                  'Only applicants who pass the CGPA and income rules '
+                  'are ranked. Review their evidence before any decision.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.4,
+                    color: Color(0xFF7D8799),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                if (list.isEmpty)
+                  const Text(
+                    'No scholarships yet. Add your first scholarship!',
+                    style: TextStyle(
+                      color: Color(0xFF7D8799),
+                    ),
+                  )
+                else ...[
+                  // SELECT SCHOLARSHIP
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFFE5E7EB),
+                      ),
+                    ),
+                    child: DropdownButton<int>(
+                      value: selected,
+                      isExpanded: true,
+                      underline: const SizedBox(),
+                      items: [
+                        for (final scholarship in list)
+                          DropdownMenuItem(
+                            value: scholarship.id,
+                            child: Text(
+                              scholarship.title,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+
+                        setState(() {
+                          selected = value;
+                          appFuture = _loadApplicants(value);
+                        });
+                      },
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  _applicants(),
+                ],
+              ],
+            ),
+          ),
         );
       },
     );
@@ -1077,7 +1320,7 @@ class _ScholarshipDialogState extends State<_ScholarshipDialog> {
         const TextInputType.numberWithOptions(decimal: true);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 12),
       child: TextFormField(
         controller: controller,
         keyboardType: keyboardType,
@@ -1086,7 +1329,7 @@ class _ScholarshipDialogState extends State<_ScholarshipDialog> {
           labelText: label,
           hintText: hint,
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
           ),
         ),
         validator: (value) {
@@ -1192,9 +1435,7 @@ class _ScholarshipDialogState extends State<_ScholarshipDialog> {
             eligibilityController.text.trim(),
         'scholarship_requirements':
             requirementsController.text.trim(),
-        'deadline': deadline == null
-            ? null
-            : deadline!.toIso8601String().split('T').first,
+        'deadline': deadline?.toIso8601String().split('T').first,
         'min_cgpa':
             cgpaText.isEmpty ? null : double.parse(cgpaText),
         'max_household_income':
@@ -1225,7 +1466,7 @@ class _ScholarshipDialogState extends State<_ScholarshipDialog> {
         ),
       ),
       content: SizedBox(
-        width: 500,
+        width: 460,
         child: SingleChildScrollView(
           child: Form(
             key: formKey,
@@ -1240,7 +1481,7 @@ class _ScholarshipDialogState extends State<_ScholarshipDialog> {
                     color: Color(0xFF4355B9),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 _field(
                   'Scholarship Title',
@@ -1265,12 +1506,14 @@ class _ScholarshipDialogState extends State<_ScholarshipDialog> {
                   maxLines: 3,
                 ),
 
-                // Deadline picker.
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: OutlinedButton.icon(
                     onPressed: _selectDeadline,
-                    icon: const Icon(Icons.calendar_today),
+                    icon: const Icon(
+                      Icons.calendar_today,
+                      size: 17,
+                    ),
                     label: Text(
                       deadline == null
                           ? 'Select Deadline (Optional)'
@@ -1295,7 +1538,7 @@ class _ScholarshipDialogState extends State<_ScholarshipDialog> {
                   hint: 'Example: 5000',
                 ),
 
-                const Divider(height: 28),
+                const Divider(height: 24),
 
                 const Text(
                   'AI Matching Weights',
@@ -1311,12 +1554,12 @@ class _ScholarshipDialogState extends State<_ScholarshipDialog> {
                   'Set the importance of each matching category. '
                   'All four weights must total 1.0.',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
                     color: Color(0xFF7D8799),
                   ),
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 _field(
                   'Academic Weight',
@@ -1344,12 +1587,12 @@ class _ScholarshipDialogState extends State<_ScholarshipDialog> {
 
                 if (weightError != null)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
                       weightError!,
                       style: const TextStyle(
                         color: Colors.red,
-                        fontSize: 12,
+                        fontSize: 11,
                       ),
                     ),
                   ),

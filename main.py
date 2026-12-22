@@ -39,6 +39,9 @@ class Scholarship(BaseModel):
     weight_extracurricular: float = 0.25
     weight_experience: float = 0.25
 
+class ApplicationStatusUpdate(BaseModel):
+    tracking_status: str
+
 
 def scholarship_params(s: Scholarship) -> dict:
     total = (
@@ -1130,7 +1133,6 @@ def delete_scholarship(
 # SPONSOR: RANKED APPLICANTS
 # =====================================================
 
-
 @app.get("/scholarships/{scholarship_id}/ranked-applicants")
 def get_ranked_applicants(
     scholarship_id: int,
@@ -1191,6 +1193,85 @@ def get_ranked_applicants(
                     }
                     for r in rows
                 ]
+            }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
+# =====================================================
+# UPDATE APPLICATION STATUS
+# =====================================================
+
+@app.patch("/applications/{application_id}/status")
+def update_application_status(
+    application_id: int,
+    sponsor_id: int,
+    update: ApplicationStatusUpdate
+):
+    allowed_statuses = [
+        "Shortlisted",
+        "In Review",
+        "Approved",
+        "Rejected"
+    ]
+
+    new_status = update.tracking_status.strip()
+
+    if new_status not in allowed_statuses:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid application status."
+        )
+
+    try:
+        with engine.begin() as connection:
+
+            # Check that the application belongs to this sponsor.
+            application = connection.execute(
+                text("""
+                    SELECT a.application_ID
+                    FROM APPLICATION a
+                    JOIN SCHOLARSHIP s
+                        ON s.scholarship_ID = a.scholarship_ID
+                    WHERE a.application_ID = :application_id
+                    AND s.sponsor_ID = :sponsor_id
+                """),
+                {
+                    "application_id": application_id,
+                    "sponsor_id": sponsor_id
+                }
+            ).first()
+
+            if application is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Application not found or access denied."
+                )
+
+            # Update the application status.
+            connection.execute(
+                text("""
+                    UPDATE APPLICATION
+                    SET tracking_status = :status
+                    WHERE application_ID = :application_id
+                """),
+                {
+                    "status": new_status,
+                    "application_id": application_id
+                }
+            )
+
+            return {
+                "status": "Success",
+                "message": "Application status updated successfully.",
+                "application_ID": application_id,
+                "tracking_status": new_status
             }
 
     except HTTPException:
