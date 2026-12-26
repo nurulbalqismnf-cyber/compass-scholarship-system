@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-int demoStudentId = 1;
+int demoStudentId = 3;
 int? currentSponsorId;
 
 const _studentKey = 'logged_in_student_id';

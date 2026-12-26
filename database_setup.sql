@@ -21,7 +21,9 @@ CREATE TABLE SPONSORS (
     sponsor_ID INT AUTO_INCREMENT PRIMARY KEY,
     company_name VARCHAR(255) NOT NULL,
     contact_info VARCHAR(255),
-    sponsor_activity TEXT
+    sponsor_activity TEXT,
+    email VARCHAR(255),
+    password_hash VARCHAR(255)
 );
 
 CREATE TABLE SCHOLARSHIP (
