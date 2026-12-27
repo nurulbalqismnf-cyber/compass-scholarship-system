@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-int demoStudentId = 3;
+int demoStudentId = 0; // no one logged in yet
 int? currentSponsorId;
 
 const _studentKey = 'logged_in_student_id';
@@ -38,7 +38,7 @@ Future<void> saveSponsorSession(int sponsorId) async {
 }
 
 Future<void> clearSession() async {
-  demoStudentId = 1;
+  demoStudentId = 0;
   currentSponsorId = null;
   final prefs = await SharedPreferences.getInstance();
   await prefs.remove(_studentKey);

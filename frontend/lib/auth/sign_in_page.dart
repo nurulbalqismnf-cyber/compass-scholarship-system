@@ -63,10 +63,12 @@ class _SignInPageState extends State<SignInPage> {
 
       if (response.statusCode == 200) {
         if (widget.isSponsor) {
-          currentSponsorId = data['sponsor_ID'] as int;
+          await saveSponsorSession(data['sponsor_ID'] as int);
+          if (!mounted) return;
           Navigator.pushNamedAndRemoveUntil(context, '/sponsor', (_) => false);
         } else {
-          demoStudentId = data['student_ID'] as int;
+          await saveStudentSession(data['student_ID'] as int);
+          if (!mounted) return;
           Navigator.pushNamedAndRemoveUntil(context, '/student', (_) => false);
         }
       } else {
