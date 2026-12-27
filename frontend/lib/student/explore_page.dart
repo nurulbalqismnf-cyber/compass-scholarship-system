@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -39,12 +38,46 @@ bool isDeadlineExpired(String? deadline) {
 }
 
 // ============================================================
+// REUSABLE SPONSOR LOGO WIDGET
+// ============================================================
+
+Widget _sponsorLogo(String? logoUrl, {double size = 44}) {
+  final url = (logoUrl ?? '').trim();
+  return Container(
+    width: size,
+    height: size,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: const Color(0xFFEEF0F8),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: url.isEmpty
+        ? Icon(
+            Icons.school_outlined,
+            color: const Color(0xFF4355B9),
+            size: size * 0.55,
+          )
+        : Image.network(
+            url,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Icon(
+              Icons.school_outlined,
+              color: const Color(0xFF4355B9),
+              size: size * 0.55,
+            ),
+          ),
+  );
+}
+
+// ============================================================
 // SCHOLARSHIP MATCH MODEL
 // ============================================================
 
 class ScholarshipMatch {
   final int id;
   final String title;
+  final String? companyName;
+  final String? logoUrl;
   final double score;
   final double? amount;
   final String? deadline;
@@ -54,6 +87,8 @@ class ScholarshipMatch {
   ScholarshipMatch({
     required this.id,
     required this.title,
+    this.companyName,
+    this.logoUrl,
     required this.score,
     this.amount,
     this.deadline,
@@ -65,6 +100,8 @@ class ScholarshipMatch {
     return ScholarshipMatch(
       id: (j['scholarship_ID'] as num).toInt(),
       title: (j['title'] ?? 'Scholarship ${j['scholarship_ID']}').toString(),
+      companyName: j['company_name'] as String?,
+      logoUrl: j['logo_url'] as String?,
       score: (j['match_percentage'] as num).toDouble(),
       amount: j['fund_amount'] == null
           ? null
@@ -87,6 +124,8 @@ class ScholarshipMatch {
 class ScholarshipDetails {
   final int id;
   final int sponsorId;
+  final String? companyName;
+  final String? logoUrl;
   final String title;
   final double? amount;
   final String? deadline;
@@ -98,6 +137,8 @@ class ScholarshipDetails {
   ScholarshipDetails({
     required this.id,
     required this.sponsorId,
+    this.companyName,
+    this.logoUrl,
     required this.title,
     this.amount,
     this.deadline,
@@ -111,6 +152,8 @@ class ScholarshipDetails {
     return ScholarshipDetails(
       id: (j['scholarship_ID'] as num).toInt(),
       sponsorId: (j['sponsor_ID'] as num).toInt(),
+      companyName: j['company_name'] as String?,
+      logoUrl: j['logo_url'] as String?,
       title: (j['title'] ?? 'Scholarship').toString(),
       amount: j['fund_amount'] == null
           ? null
@@ -175,6 +218,47 @@ Future<ScholarshipDetails> fetchScholarshipDetails(int id) async {
 }
 
 // ============================================================
+// API: FETCH APPLIED IDS & SUBMIT APPLICATION
+// ============================================================
+
+Future<Set<int>> fetchAppliedScholarshipIds() async {
+  try {
+    final res = await http
+        .get(Uri.parse('$baseUrl/students/$demoStudentId/applications'))
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode != 200) return <int>{};
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final list = (data['applications'] ?? const []) as List;
+    return list
+        .map((a) => ((a as Map<String, dynamic>)['scholarship_ID'] as num).toInt())
+        .toSet();
+  } catch (_) {
+    return <int>{};
+  }
+}
+
+Future<String?> submitScholarshipApplication(int scholarshipId) async {
+  try {
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl/applications'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'student_ID': demoStudentId,
+            'scholarship_ID': scholarshipId,
+            'document_checklist_status': 'Submitted',
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode == 200 || res.statusCode == 201) return null;
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    return (data['detail'] ?? 'Could not submit application.').toString();
+  } catch (_) {
+    return 'Unable to connect to server. Is uvicorn running?';
+  }
+}
+
+// ============================================================
 // MATCH BREAKDOWN LABELS
 // ============================================================
 
@@ -201,19 +285,84 @@ class _ExplorePageState extends State<ExplorePage> {
 
   String query = '';
 
+  Set<int> appliedIds = {};
+  final Set<int> applyingIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAppliedIds();
+  }
+
+  Future<void> _loadAppliedIds() async {
+    final ids = await fetchAppliedScholarshipIds();
+    if (!mounted) return;
+    setState(() => appliedIds = ids);
+  }
+
+  Future<void> _apply(ScholarshipMatch m) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Submit Application?'),
+        content: Text('Do you want to apply for "${m.title}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0DAB9B),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => applyingIds.add(m.id));
+    final error = await submitScholarshipApplication(m.id);
+    if (!mounted) return;
+    setState(() => applyingIds.remove(m.id));
+
+    if (error == null) {
+      setState(() => appliedIds.add(m.id));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Applied to "${m.title}"! Track it in Applications.'),
+          backgroundColor: const Color(0xFF0DAB9B),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error), backgroundColor: Colors.red),
+      );
+    }
+  }
+
   // ==========================================================
   // OPEN SCHOLARSHIP DETAILS PAGE
   // ==========================================================
 
-  void _openDetails(ScholarshipMatch scholarship) {
-    Navigator.push(
+  Future<void> _openDetails(ScholarshipMatch scholarship) async {
+    final didApply = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (context) => ScholarshipDetailsPage(
           scholarshipId: scholarship.id,
+          initiallyApplied: appliedIds.contains(scholarship.id),
         ),
       ),
     );
+    if (didApply == true && mounted) {
+      setState(() => appliedIds.add(scholarship.id));
+    } else {
+      _loadAppliedIds();
+    }
   }
 
   // ==========================================================
@@ -366,6 +515,8 @@ class _ExplorePageState extends State<ExplorePage> {
 
   Widget _card(ScholarshipMatch m) {
     final expired = isDeadlineExpired(m.deadline);
+    final applied = appliedIds.contains(m.id);
+    final applying = applyingIds.contains(m.id);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -381,26 +532,32 @@ class _ExplorePageState extends State<ExplorePage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEEF0F8),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.school_outlined,
-                  color: Color(0xFF4355B9),
-                ),
-              ),
+              _sponsorLogo(m.logoUrl, size: 44),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  m.title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                    color: Color(0xFF172448),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      m.title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: Color(0xFF172448),
+                      ),
+                    ),
+                    if (m.companyName != null &&
+                        m.companyName!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        m.companyName!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF7D8799),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               Container(
@@ -489,26 +646,65 @@ class _ExplorePageState extends State<ExplorePage> {
 
           const SizedBox(height: 12),
 
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => _showWhy(m),
-                child: const Text('Why this match?'),
-              ),
-              const SizedBox(width: 6),
-              ElevatedButton(
-                onPressed: () => _openDetails(m),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF4355B9),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: () => _showWhy(m),
+                  child: const Text('Why this match?'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _openDetails(m),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF4355B9),
+                    side: const BorderSide(color: Color(0xFF4355B9)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text('View Details'),
+                ),
+                ElevatedButton.icon(
+                  onPressed: (expired || applied || applying)
+                      ? null
+                      : () => _apply(m),
+                  icon: applying
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Icon(
+                          applied
+                              ? Icons.check_circle_outline
+                              : Icons.send_outlined,
+                          size: 16,
+                        ),
+                  label: Text(
+                    applied
+                        ? 'Applied'
+                        : expired
+                            ? 'Closed'
+                            : 'Apply',
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0DAB9B),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
-                child: const Text('View Details'),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -587,6 +783,7 @@ class _ExplorePageState extends State<ExplorePage> {
                       setState(() {
                         future = fetchMatches();
                       });
+                      _loadAppliedIds();
                     },
                     child: const Text('Try again'),
                   ),
@@ -632,10 +829,12 @@ class _ExplorePageState extends State<ExplorePage> {
 
 class ScholarshipDetailsPage extends StatefulWidget {
   final int scholarshipId;
+  final bool initiallyApplied;
 
   const ScholarshipDetailsPage({
     super.key,
     required this.scholarshipId,
+    this.initiallyApplied = false,
   });
 
   @override
@@ -646,11 +845,58 @@ class ScholarshipDetailsPage extends StatefulWidget {
 class _ScholarshipDetailsPageState
     extends State<ScholarshipDetailsPage> {
   late Future<ScholarshipDetails> future;
+  late bool applied = widget.initiallyApplied;
+  bool applying = false;
 
   @override
   void initState() {
     super.initState();
     future = fetchScholarshipDetails(widget.scholarshipId);
+  }
+
+  Future<void> _apply(ScholarshipDetails s) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Submit Application?'),
+        content: Text('Do you want to apply for "${s.title}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0DAB9B),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => applying = true);
+    final error = await submitScholarshipApplication(s.id);
+    if (!mounted) return;
+    setState(() => applying = false);
+
+    if (error == null) {
+      setState(() => applied = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Applied to "${s.title}"! Track it in Applications.'),
+          backgroundColor: const Color(0xFF0DAB9B),
+        ),
+      );
+      Navigator.pop(context, true);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error), backgroundColor: Colors.red),
+      );
+    }
   }
 
   // ==========================================================
@@ -766,11 +1012,7 @@ class _ScholarshipDetailsPageState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
-                Icons.school_outlined,
-                size: 36,
-                color: Color(0xFF4355B9),
-              ),
+              _sponsorLogo(s.logoUrl, size: 56),
               const SizedBox(height: 14),
               Text(
                 s.title,
@@ -780,6 +1022,17 @@ class _ScholarshipDetailsPageState
                   color: Color(0xFF172448),
                 ),
               ),
+              if (s.companyName != null &&
+                  s.companyName!.trim().isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Offered by ${s.companyName!}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF5F6879),
+                  ),
+                ),
+              ],
 
               if (expired)
                 Container(
@@ -931,6 +1184,49 @@ class _ScholarshipDetailsPageState
                 ),
               ),
             ],
+          ),
+        ),
+
+        const SizedBox(height: 22),
+
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: (expired || applied || applying)
+                ? null
+                : () => _apply(s),
+            icon: applying
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : Icon(
+                    applied ? Icons.check_circle_outline : Icons.send_outlined,
+                    size: 18,
+                  ),
+            label: Text(
+              applied
+                  ? 'Already Applied'
+                  : expired
+                      ? 'Application Closed'
+                      : 'Apply Now',
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0DAB9B),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
           ),
         ),
 

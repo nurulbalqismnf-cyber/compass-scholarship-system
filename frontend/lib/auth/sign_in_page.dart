@@ -117,22 +117,29 @@ class _SignInPageState extends State<SignInPage> {
                   Center(
                     child: Column(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: isSponsor
-                                ? const Color(0xFFE0F7F1)
-                                : const Color(0xFFEEF0F8),
-                            borderRadius: BorderRadius.circular(20),
+                        if (isSponsor)
+                          Container(
+                            padding: const EdgeInsets.all(18),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE0F7F1),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Icon(
+                              Icons.business_outlined,
+                              color: accentColor,
+                              size: 42,
+                            ),
+                          )
+                        else
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: Image.asset(
+                              'assets/images/compass_icon.png',
+                              width: 72,
+                              height: 72,
+                              fit: BoxFit.cover,
+                            ),
                           ),
-                          child: Icon(
-                            isSponsor
-                                ? Icons.business_outlined
-                                : Icons.school_outlined,
-                            color: accentColor,
-                            size: 42,
-                          ),
-                        ),
                         const SizedBox(height: 16),
                         Text(
                           isSponsor ? 'SPONSOR PORTAL' : 'COMPASS',

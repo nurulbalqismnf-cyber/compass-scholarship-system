@@ -138,25 +138,10 @@ class _LandingPageState extends State<LandingPage> {
   }
 
   Widget _buildLogo() {
-    return const Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          Icons.explore,
-          color: LandingPage.primary,
-          size: 32,
-        ),
-        SizedBox(width: 10),
-        Text(
-          'COMPASS',
-          style: TextStyle(
-            fontSize: 21,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 2,
-            color: LandingPage.navy,
-          ),
-        ),
-      ],
+    return Image.asset(
+      'assets/images/compass_logo.png',
+      height: 44,
+      fit: BoxFit.contain,
     );
   }
 
@@ -193,10 +178,14 @@ class _LandingPageState extends State<LandingPage> {
           ),
           child: Column(
             children: [
-              const Icon(
-                Icons.explore_outlined,
-                size: 65,
-                color: LandingPage.primary,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Image.asset(
+                  'assets/images/compass_icon.png',
+                  width: 84,
+                  height: 84,
+                  fit: BoxFit.cover,
+                ),
               ),
               const SizedBox(height: 20),
               const Text(

@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import hashlib
@@ -39,8 +38,15 @@ class Scholarship(BaseModel):
     weight_extracurricular: float = 0.25
     weight_experience: float = 0.25
 
+
 class ApplicationStatusUpdate(BaseModel):
     tracking_status: str
+
+
+class ApplicationCreate(BaseModel):
+    student_ID: int
+    scholarship_ID: int
+    document_checklist_status: str = "Submitted"
 
 
 def scholarship_params(s: Scholarship) -> dict:
@@ -115,9 +121,13 @@ class SponsorRegistration(BaseModel):
 class SponsorLogin(BaseModel):
     email: str = Field(min_length=1, max_length=255)
     password: str = Field(min_length=1)
+
+
+class SponsorProfile(BaseModel):
     company_name: Optional[str] = None
     contact_info: Optional[str] = None
     sponsor_activity: Optional[str] = None
+    logo_url: Optional[str] = None
 
 
 # =====================================================
@@ -504,7 +514,8 @@ def get_sponsor(sponsor_id: int):
                     company_name,
                     contact_info,
                     sponsor_activity,
-                    email
+                    email,
+                    logo_url
                 FROM SPONSORS
                 WHERE sponsor_ID = :sid
             """), {"sid": sponsor_id}).mappings().first()
@@ -590,6 +601,7 @@ def update_sponsor(sponsor_id: int, profile: SponsorProfile):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
 # =====================================================
 # AI MATCHMAKING
 # =====================================================
@@ -631,21 +643,25 @@ def run_ai_matchmaking(student_id: int):
 
             rows = connection.execute(text("""
                 SELECT
-                    scholarship_ID,
-                    title,
-                    fund_amount,
-                    deadline,
-                    eligibility_criteria,
-                    scholarship_requirements,
-                    min_cgpa,
-                    max_household_income,
-                    weight_academic,
-                    weight_skills,
-                    weight_extracurricular,
-                    weight_experience
-                FROM SCHOLARSHIP
-                WHERE deadline IS NULL
-                    OR deadline >= CURDATE()
+                    sc.scholarship_ID,
+                    sc.title,
+                    sc.fund_amount,
+                    sc.deadline,
+                    sc.eligibility_criteria,
+                    sc.scholarship_requirements,
+                    sc.min_cgpa,
+                    sc.max_household_income,
+                    sc.weight_academic,
+                    sc.weight_skills,
+                    sc.weight_extracurricular,
+                    sc.weight_experience,
+                    sp.company_name,
+                    sp.logo_url
+                FROM SCHOLARSHIP sc
+                LEFT JOIN SPONSORS sp
+                    ON sp.sponsor_ID = sc.sponsor_ID
+                WHERE sc.deadline IS NULL
+                    OR sc.deadline >= CURDATE()
             """)).mappings().all()
 
             if not rows:
@@ -737,6 +753,8 @@ def run_ai_matchmaking(student_id: int):
                     "ranked_position": r["ranked_position"],
                     "scholarship_ID": r["scholarship_id"],
                     "title": d["title"],
+                    "company_name": d["company_name"],
+                    "logo_url": d["logo_url"],
                     "fund_amount": _f(d["fund_amount"]),
                     "deadline": (
                         str(d["deadline"])
@@ -967,8 +985,6 @@ def create_student(profile: StudentProfile):
 # SCHOLARSHIP MANAGEMENT
 # =====================================================
 
-# GET: Retrieve all scholarships or scholarships by sponsor
-
 @app.get("/scholarships")
 def get_scholarships(sponsor_id: Optional[int] = None):
 
@@ -984,9 +1000,7 @@ def get_scholarships(sponsor_id: Optional[int] = None):
                     """),
                     {"sponsor_id": sponsor_id}
                 )
-
             else:
-                # Student Explore page retrieves all scholarships
                 result = connection.execute(
                     text("SELECT * FROM SCHOLARSHIP")
                 )
@@ -1002,8 +1016,6 @@ def get_scholarships(sponsor_id: Optional[int] = None):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# GET: Retrieve one scholarship by ID
-
 @app.get("/scholarships/{scholarship_id}")
 def get_scholarship(scholarship_id: int):
 
@@ -1012,9 +1024,14 @@ def get_scholarship(scholarship_id: int):
 
             result = connection.execute(
                 text("""
-                    SELECT *
-                    FROM SCHOLARSHIP
-                    WHERE scholarship_ID = :id
+                    SELECT
+                        sc.*,
+                        sp.company_name,
+                        sp.logo_url
+                    FROM SCHOLARSHIP sc
+                    LEFT JOIN SPONSORS sp
+                        ON sp.sponsor_ID = sc.sponsor_ID
+                    WHERE sc.scholarship_ID = :id
                 """),
                 {"id": scholarship_id}
             )
@@ -1038,8 +1055,6 @@ def get_scholarship(scholarship_id: int):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-
-# POST: Create a new scholarship
 
 @app.post("/scholarships")
 def create_scholarship(scholarship: Scholarship):
@@ -1110,8 +1125,6 @@ def create_scholarship(scholarship: Scholarship):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# PUT: Update an existing scholarship
-
 @app.put("/scholarships/{scholarship_id}")
 def update_scholarship(
     scholarship_id: int,
@@ -1125,7 +1138,6 @@ def update_scholarship(
         params["id"] = scholarship_id
         params["sponsor_id"] = sponsor_id
 
-        # Ensure the request cannot transfer ownership
         if scholarship.sponsor_ID != sponsor_id:
             raise HTTPException(
                 status_code=403,
@@ -1179,8 +1191,6 @@ def update_scholarship(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-
-# DELETE: Delete an existing scholarship
 
 @app.delete("/scholarships/{scholarship_id}")
 def delete_scholarship(
@@ -1246,7 +1256,6 @@ def get_ranked_applicants(
     try:
         with engine.connect() as connection:
 
-            # Check scholarship ownership
             scholarship = connection.execute(
                 text("""
                     SELECT scholarship_ID
@@ -1266,7 +1275,6 @@ def get_ranked_applicants(
                     detail="Scholarship not found or access denied."
                 )
 
-            # Retrieve ranked applicants
             rows = connection.execute(text("""
                 SELECT
                     a.application_ID,
@@ -1309,6 +1317,7 @@ def get_ranked_applicants(
             detail=str(e)
         )
 
+
 # =====================================================
 # UPDATE APPLICATION STATUS
 # =====================================================
@@ -1337,7 +1346,6 @@ def update_application_status(
     try:
         with engine.begin() as connection:
 
-            # Check that the application belongs to this sponsor.
             application = connection.execute(
                 text("""
                     SELECT a.application_ID
@@ -1359,7 +1367,6 @@ def update_application_status(
                     detail="Application not found or access denied."
                 )
 
-            # Update the application status.
             connection.execute(
                 text("""
                     UPDATE APPLICATION
@@ -1387,3 +1394,77 @@ def update_application_status(
             status_code=500,
             detail=str(e)
         )
+
+
+# =====================================================
+# STUDENT: SUBMIT APPLICATION
+# =====================================================
+
+@app.post("/applications")
+def create_application(application: ApplicationCreate):
+    try:
+        with engine.begin() as connection:
+            student = connection.execute(
+                text("SELECT student_ID FROM STUDENT WHERE student_ID = :sid"),
+                {"sid": application.student_ID},
+            ).first()
+            if student is None:
+                raise HTTPException(status_code=404, detail="Student not found.")
+
+            scholarship = connection.execute(
+                text("SELECT scholarship_ID FROM SCHOLARSHIP WHERE scholarship_ID = :sch"),
+                {"sch": application.scholarship_ID},
+            ).first()
+            if scholarship is None:
+                raise HTTPException(status_code=404, detail="Scholarship not found.")
+
+            existing = connection.execute(
+                text("""
+                    SELECT application_ID
+                    FROM APPLICATION
+                    WHERE student_ID = :sid AND scholarship_ID = :sch
+                """),
+                {"sid": application.student_ID, "sch": application.scholarship_ID},
+            ).first()
+            if existing:
+                raise HTTPException(
+                    status_code=409,
+                    detail="You have already applied for this scholarship.",
+                )
+
+            result = connection.execute(
+                text("""
+                    INSERT INTO APPLICATION
+                    (
+                        student_ID,
+                        scholarship_ID,
+                        submission_date,
+                        document_checklist_status,
+                        tracking_status
+                    )
+                    VALUES
+                    (
+                        :sid,
+                        :sch,
+                        NOW(),
+                        :doc_status,
+                        'Submitted'
+                    )
+                """),
+                {
+                    "sid": application.student_ID,
+                    "sch": application.scholarship_ID,
+                    "doc_status": application.document_checklist_status,
+                },
+            )
+
+            return {
+                "status": "Success",
+                "message": "Application submitted successfully!",
+                "application_ID": result.lastrowid,
+            }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

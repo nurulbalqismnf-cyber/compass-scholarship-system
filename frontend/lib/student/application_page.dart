@@ -144,7 +144,7 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
   }
 
   Future<void> openNewApplication() async {
-    final result = await Navigator.push(
+    final submitted = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => const NewApplicationPage(),
@@ -153,10 +153,13 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
 
     if (!mounted) return;
 
-    if (result != null && result is Map<String, dynamic>) {
-      setState(() {
-        applications.insert(0, result);
-      });
+    if (submitted == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Application submitted successfully!'),
+          backgroundColor: secondaryTeal,
+        ),
+      );
     }
 
     await _loadApplications();
@@ -593,11 +596,22 @@ class _MyApplicationsPageState extends State<MyApplicationsPage> {
 }
 
 // ============================================================
-// NEW APPLICATION PAGE
+// NEW APPLICATION PAGE (LIVE SCHOLARSHIPS FROM MYSQL)
 // ============================================================
 
+class _ScholarshipOption {
+  final int id;
+  final String title;
+  _ScholarshipOption(this.id, this.title);
+}
+
 class NewApplicationPage extends StatefulWidget {
-  const NewApplicationPage({super.key});
+  final int? initialScholarshipId;
+
+  const NewApplicationPage({
+    super.key,
+    this.initialScholarshipId,
+  });
 
   @override
   State<NewApplicationPage> createState() =>
@@ -612,13 +626,10 @@ class _NewApplicationPageState
   final emailController = TextEditingController();
   final cgpaController = TextEditingController();
 
-  String? selectedScholarship;
-
-  final List<String> scholarships = [
-    'JPA Scholarship',
-    'Yayasan Khazanah Scholarship',
-    'PETRONAS Education Sponsorship',
-  ];
+  List<_ScholarshipOption> scholarships = [];
+  int? selectedScholarshipId;
+  bool loadingScholarships = true;
+  String? scholarshipError;
 
   final Map<String, PlatformFile?> uploadedDocuments = {
     'Student Identification': null,
@@ -628,6 +639,12 @@ class _NewApplicationPageState
   };
 
   @override
+  void initState() {
+    super.initState();
+    _loadInitialData();
+  }
+
+  @override
   void dispose() {
     nameController.dispose();
     emailController.dispose();
@@ -635,27 +652,89 @@ class _NewApplicationPageState
     super.dispose();
   }
 
+  Future<void> _loadInitialData() async {
+    setState(() {
+      loadingScholarships = true;
+      scholarshipError = null;
+    });
+
+    try {
+      final res = await http
+          .get(Uri.parse('$baseUrl/scholarships'))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) {
+        throw Exception('Server error ${res.statusCode}');
+      }
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final list = (data['scholarships'] as List).map((raw) {
+        final m = raw as Map<String, dynamic>;
+        final id = (m['scholarship_ID'] as num).toInt();
+        return _ScholarshipOption(
+          id,
+          (m['title'] ?? 'Scholarship $id').toString(),
+        );
+      }).toList();
+
+      if (!mounted) return;
+      setState(() {
+        scholarships = list;
+        if (widget.initialScholarshipId != null &&
+            list.any((s) => s.id == widget.initialScholarshipId)) {
+          selectedScholarshipId = widget.initialScholarshipId;
+        }
+        loadingScholarships = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loadingScholarships = false;
+        scholarshipError = 'Could not load scholarships from server.';
+      });
+    }
+
+    // Pre-fill logged-in student's info if available.
+    try {
+      final res = await http
+          .get(Uri.parse('$baseUrl/students/$demoStudentId'))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200 && mounted) {
+        final d = jsonDecode(res.body) as Map<String, dynamic>;
+        if (nameController.text.isEmpty && d['student_name'] != null) {
+          nameController.text = d['student_name'].toString();
+        }
+        if (emailController.text.isEmpty && d['email'] != null) {
+          emailController.text = d['email'].toString();
+        }
+        if (cgpaController.text.isEmpty && d['cgpa'] != null) {
+          cgpaController.text = d['cgpa'].toString();
+        }
+      }
+    } catch (_) {
+      // Leave fields blank if pre-fill fails.
+    }
+  }
+
   Future<void> pickDocument(String documentName) async {
     final result = await FilePicker.pickFiles(
-    type: FileType.custom,
-    allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
-  );
-  
-  if (result.isEmpty) return;
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+    );
 
-  if (!mounted) return;
+    if (result.isEmpty) return;
 
-  setState(() {
-    uploadedDocuments[documentName] = result.first;
-  });
-}
+    if (!mounted) return;
 
-  void reviewApplication() {
+    setState(() {
+      uploadedDocuments[documentName] = result.first;
+    });
+  }
+
+  Future<void> reviewApplication() async {
     if (!formKey.currentState!.validate()) {
       return;
     }
 
-    if (selectedScholarship == null) {
+    if (selectedScholarshipId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please select a scholarship.'),
@@ -680,18 +759,27 @@ class _NewApplicationPageState
       return;
     }
 
-    Navigator.push(
+    final chosen = scholarships.firstWhere(
+      (s) => s.id == selectedScholarshipId,
+    );
+
+    final submitted = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => ApplicationReviewPage(
           studentName: nameController.text.trim(),
           email: emailController.text.trim(),
           cgpa: cgpaController.text.trim(),
-          scholarship: selectedScholarship!,
+          scholarshipId: chosen.id,
+          scholarship: chosen.title,
           documents: uploadedDocuments,
         ),
       ),
     );
+
+    if (submitted == true && mounted) {
+      Navigator.pop(context, true);
+    }
   }
 
   @override
@@ -790,34 +878,61 @@ class _NewApplicationPageState
                 ),
                 const SizedBox(height: 12),
 
-                DropdownButtonFormField<String>(
-                  initialValue: selectedScholarship,
-                  decoration: InputDecoration(
-                    hintText: 'Select a scholarship',
-                    prefixIcon: const Icon(
-                      Icons.card_giftcard_outlined,
-                    ),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  items: scholarships.map((scholarship) {
-                    return DropdownMenuItem(
-                      value: scholarship,
-                      child: Text(
-                        scholarship,
-                        overflow: TextOverflow.ellipsis,
+                if (loadingScholarships)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (scholarshipError != null)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          scholarshipError!,
+                          style: const TextStyle(color: Colors.red),
+                        ),
                       ),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    setState(() {
-                      selectedScholarship = value;
-                    });
-                  },
-                ),
+                      TextButton(
+                        onPressed: _loadInitialData,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  )
+                else if (scholarships.isEmpty)
+                  const Text(
+                    'No scholarships available yet.',
+                    style: TextStyle(color: grey),
+                  )
+                else
+                  DropdownButtonFormField<int>(
+                    initialValue: selectedScholarshipId,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      hintText: 'Select a scholarship',
+                      prefixIcon: const Icon(
+                        Icons.card_giftcard_outlined,
+                      ),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    items: scholarships.map((s) {
+                      return DropdownMenuItem<int>(
+                        value: s.id,
+                        child: Text(
+                          s.title,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      setState(() {
+                        selectedScholarshipId = value;
+                      });
+                    },
+                  ),
 
                 const SizedBox(height: 28),
 
@@ -982,13 +1097,14 @@ class _NewApplicationPageState
 }
 
 // ============================================================
-// APPLICATION REVIEW PAGE
+// APPLICATION REVIEW PAGE (SAVES TO MYSQL VIA POST /applications)
 // ============================================================
 
-class ApplicationReviewPage extends StatelessWidget {
+class ApplicationReviewPage extends StatefulWidget {
   final String studentName;
   final String email;
   final String cgpa;
+  final int scholarshipId;
   final String scholarship;
   final Map<String, PlatformFile?> documents;
 
@@ -997,34 +1113,63 @@ class ApplicationReviewPage extends StatelessWidget {
     required this.studentName,
     required this.email,
     required this.cgpa,
+    required this.scholarshipId,
     required this.scholarship,
     required this.documents,
   });
 
-  void confirmSubmission(BuildContext context) {
-    final application = <String, dynamic>{
-      'name': scholarship,
-      'organization': scholarship.contains('JPA')
-          ? 'Public Service Department'
-          : scholarship.contains('PETRONAS')
-              ? 'PETRONAS'
-              : 'Yayasan Khazanah',
-      'status': 'Submitted',
-      'date': 'Today',
-      'progress': 0.25,
-      'color': primaryBlue,
-      'studentName': studentName,
-      'email': email,
-      'cgpa': cgpa,
-      'uploadedDocuments': documents,
-    };
+  @override
+  State<ApplicationReviewPage> createState() =>
+      _ApplicationReviewPageState();
+}
 
-    Navigator.popUntil(
-      context,
-      (route) => route.isFirst,
-    );
+class _ApplicationReviewPageState
+    extends State<ApplicationReviewPage> {
+  bool isSubmitting = false;
 
-    Navigator.pop(context, application);
+  Future<void> confirmSubmission() async {
+    if (isSubmitting) return;
+    setState(() => isSubmitting = true);
+
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$baseUrl/applications'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'student_ID': demoStudentId,
+              'scholarship_ID': widget.scholarshipId,
+              'document_checklist_status': 'Complete',
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+
+      if (!mounted) return;
+
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        Navigator.pop(context, true);
+      } else {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              (data['detail'] ?? 'Could not submit application.').toString(),
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to connect to server. Is uvicorn running?'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => isSubmitting = false);
+    }
   }
 
   @override
@@ -1074,9 +1219,9 @@ class ApplicationReviewPage extends StatelessWidget {
               _reviewSection(
                 'Personal Information',
                 [
-                  _reviewRow('Full Name', studentName),
-                  _reviewRow('Email Address', email),
-                  _reviewRow('Current CGPA', cgpa),
+                  _reviewRow('Full Name', widget.studentName),
+                  _reviewRow('Email Address', widget.email),
+                  _reviewRow('Current CGPA', widget.cgpa),
                 ],
               ),
 
@@ -1087,7 +1232,7 @@ class ApplicationReviewPage extends StatelessWidget {
                 [
                   _reviewRow(
                     'Selected Scholarship',
-                    scholarship,
+                    widget.scholarship,
                   ),
                 ],
               ),
@@ -1096,7 +1241,7 @@ class ApplicationReviewPage extends StatelessWidget {
 
               _reviewSection(
                 'Uploaded Documents',
-                documents.entries.map((entry) {
+                widget.documents.entries.map((entry) {
                   return _reviewRow(
                     entry.key,
                     entry.value?.name ?? 'Not uploaded',
@@ -1109,7 +1254,7 @@ class ApplicationReviewPage extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: () => confirmSubmission(context),
+                  onPressed: isSubmitting ? null : confirmSubmission,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryBlue,
                     foregroundColor: Colors.white,
@@ -1120,12 +1265,21 @@ class ApplicationReviewPage extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text(
-                    'Confirm Submission',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  child: isSubmitting
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Confirm Submission',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                 ),
               ),
             ],

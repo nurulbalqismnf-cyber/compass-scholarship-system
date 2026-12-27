@@ -14,6 +14,7 @@ class _SponsorProfilePageState extends State<SponsorProfilePage> {
   final companyCtrl = TextEditingController();
   final contactCtrl = TextEditingController();
   final activityCtrl = TextEditingController();
+  final logoCtrl = TextEditingController();
 
   late Future<void> loading = _load();
   bool editing = false;
@@ -26,6 +27,7 @@ class _SponsorProfilePageState extends State<SponsorProfilePage> {
     companyCtrl.dispose();
     contactCtrl.dispose();
     activityCtrl.dispose();
+    logoCtrl.dispose();
     super.dispose();
   }
 
@@ -41,6 +43,7 @@ class _SponsorProfilePageState extends State<SponsorProfilePage> {
     companyCtrl.text = (d['company_name'] ?? '').toString();
     contactCtrl.text = (d['contact_info'] ?? '').toString();
     activityCtrl.text = (d['sponsor_activity'] ?? '').toString();
+    logoCtrl.text = (d['logo_url'] ?? '').toString();
     email = (d['email'] ?? '').toString();
   }
 
@@ -64,6 +67,9 @@ class _SponsorProfilePageState extends State<SponsorProfilePage> {
               'company_name': companyCtrl.text.trim(),
               'contact_info': contactCtrl.text.trim(),
               'sponsor_activity': activityCtrl.text.trim(),
+              'logo_url': logoCtrl.text.trim().isEmpty
+                  ? null
+                  : logoCtrl.text.trim(),
             }),
           )
           .timeout(const Duration(seconds: 8));
@@ -86,6 +92,29 @@ class _SponsorProfilePageState extends State<SponsorProfilePage> {
         error = 'Could not save changes. Is uvicorn running?';
       });
     }
+  }
+
+  Widget _logoAvatar() {
+    final url = logoCtrl.text.trim();
+    return CircleAvatar(
+      radius: 32,
+      backgroundColor: const Color(0xFF0DAB9B),
+      child: url.isEmpty
+          ? const Icon(Icons.business_outlined, color: Colors.white, size: 30)
+          : ClipOval(
+              child: Image.network(
+                url,
+                width: 64,
+                height: 64,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const Icon(
+                  Icons.business_outlined,
+                  color: Colors.white,
+                  size: 30,
+                ),
+              ),
+            ),
+    );
   }
 
   Widget _viewField(String label, String value) => Padding(
@@ -124,7 +153,12 @@ class _SponsorProfilePageState extends State<SponsorProfilePage> {
         ),
       );
 
-  Widget _editField(String label, TextEditingController ctrl, {int lines = 1}) =>
+  Widget _editField(
+    String label,
+    TextEditingController ctrl, {
+    int lines = 1,
+    String? hint,
+  }) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 14),
         child: TextField(
@@ -132,6 +166,7 @@ class _SponsorProfilePageState extends State<SponsorProfilePage> {
           maxLines: lines,
           decoration: InputDecoration(
             labelText: label,
+            hintText: hint,
             filled: true,
             fillColor: Colors.white,
             border: OutlineInputBorder(
@@ -197,14 +232,12 @@ class _SponsorProfilePageState extends State<SponsorProfilePage> {
               ),
               child: Column(
                 children: [
-                  const CircleAvatar(
-                    radius: 30,
-                    backgroundColor: Color(0xFF0DAB9B),
-                    child: Icon(Icons.business_outlined, color: Colors.white, size: 30),
-                  ),
+                  _logoAvatar(),
                   const SizedBox(height: 12),
                   Text(
-                    companyCtrl.text.trim().isEmpty ? 'Sponsor' : companyCtrl.text.trim(),
+                    companyCtrl.text.trim().isEmpty
+                        ? 'Sponsor'
+                        : companyCtrl.text.trim(),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 18,
@@ -216,7 +249,10 @@ class _SponsorProfilePageState extends State<SponsorProfilePage> {
                     const SizedBox(height: 4),
                     Text(
                       email,
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF4B6B68)),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF4B6B68),
+                      ),
                     ),
                   ],
                 ],
@@ -232,6 +268,11 @@ class _SponsorProfilePageState extends State<SponsorProfilePage> {
               _editField('Company Name', companyCtrl),
               _editField('Contact Info (phone / website)', contactCtrl),
               _editField('About / Scholarship Focus', activityCtrl, lines: 3),
+              _editField(
+                'Company Logo URL (optional)',
+                logoCtrl,
+                hint: 'https://example.com/logo.png',
+              ),
               Row(
                 children: [
                   Expanded(
@@ -273,6 +314,7 @@ class _SponsorProfilePageState extends State<SponsorProfilePage> {
               _viewField('Email Address', email),
               _viewField('Contact Info', contactCtrl.text),
               _viewField('About / Scholarship Focus', activityCtrl.text),
+              _viewField('Company Logo URL', logoCtrl.text),
               const SizedBox(height: 6),
               ElevatedButton.icon(
                 onPressed: () => setState(() => editing = true),

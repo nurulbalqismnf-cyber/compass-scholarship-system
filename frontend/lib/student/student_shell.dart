@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../core/api_config.dart';
 import 'application_page.dart';
 import 'explore_page.dart';
 import 'home_page.dart';
@@ -23,30 +24,30 @@ class _StudentShellState extends State<StudentShell> {
       HomePage(key: ValueKey('home$refresh'), onGo: go),
       ExplorePage(key: ValueKey('explore$refresh')),
       const MyApplicationsPage(),
-      ProfilePage(onSaved: () => setState(() {
-        refresh++;
-        tab = 1; // jumps straight to Explore matches!
-  }),
-),
+      ProfilePage(
+        onSaved: () => setState(() {
+          refresh++;
+          tab = 1; // jumps straight to Explore matches!
+        }),
+      ),
     ];
 
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(Icons.explore_outlined, color: Color(0xFF172448), size: 30),
-            SizedBox(width: 10),
-            Text(
-              'COMPASS',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 2),
-            ),
-          ],
+        title: Image.asset(
+          'assets/images/compass_logo.png',
+          height: 36,
+          fit: BoxFit.contain,
         ),
         actions: [
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
-            onPressed: () => Navigator.pushNamedAndRemoveUntil(context, '/', (_) => false),
+            onPressed: () async {
+              await clearSession();
+              if (!context.mounted) return;
+              Navigator.pushNamedAndRemoveUntil(context, '/', (_) => false);
+            },
           ),
         ],
       ),
