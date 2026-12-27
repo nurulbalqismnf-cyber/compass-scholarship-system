@@ -1350,7 +1350,7 @@ class _ApplicationReviewPageState
 // APPLICATION DETAILS PAGE
 // ============================================================
 
-class ApplicationDetailsPage extends StatelessWidget {
+class ApplicationDetailsPage extends StatefulWidget {
   final Map<String, dynamic> application;
 
   const ApplicationDetailsPage({
@@ -1359,12 +1359,32 @@ class ApplicationDetailsPage extends StatelessWidget {
   });
 
   @override
+  State<ApplicationDetailsPage> createState() =>
+      _ApplicationDetailsPageState();
+}
+
+class _ApplicationDetailsPageState extends State<ApplicationDetailsPage> {
+  late final Future<Map<String, dynamic>?> _studentFuture = _loadStudent();
+
+  Future<Map<String, dynamic>?> _loadStudent() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$baseUrl/students/$demoStudentId'))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return null;
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final application = widget.application;
     final status = application['status'] as String;
 
     final documents =
-        application['uploadedDocuments']
-            as Map<String, PlatformFile?>?;
+        application['uploadedDocuments'] as Map<String, PlatformFile?>?;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FC),
@@ -1466,8 +1486,7 @@ class ApplicationDetailsPage extends StatelessWidget {
                 status == 'In Review'
                     ? 'Your application is being reviewed.'
                     : 'Pending review.',
-                status == 'In Review' ||
-                    status == 'Approved',
+                status == 'In Review' || status == 'Approved',
                 Icons.rate_review_outlined,
               ),
 
@@ -1497,17 +1516,34 @@ class ApplicationDetailsPage extends StatelessWidget {
 
               const SizedBox(height: 12),
 
-              _detailCard(
-                'Full Name',
-                application['studentName'] ?? 'Not available',
-              ),
-              _detailCard(
-                'Email Address',
-                application['email'] ?? 'Not available',
-              ),
-              _detailCard(
-                'CGPA',
-                application['cgpa'] ?? 'Not available',
+              FutureBuilder<Map<String, dynamic>?>(
+                future: _studentFuture,
+                builder: (context, snap) {
+                  final s = snap.data;
+                  String pick(dynamic local, dynamic remote) {
+                    final a = (local ?? '').toString().trim();
+                    if (a.isNotEmpty) return a;
+                    final b = (remote ?? '').toString().trim();
+                    return b.isEmpty ? 'Not provided' : b;
+                  }
+
+                  return Column(
+                    children: [
+                      _detailCard(
+                        'Full Name',
+                        pick(application['studentName'], s?['student_name']),
+                      ),
+                      _detailCard(
+                        'Email Address',
+                        pick(application['email'], s?['email']),
+                      ),
+                      _detailCard(
+                        'CGPA',
+                        pick(application['cgpa'], s?['cgpa']),
+                      ),
+                    ],
+                  );
+                },
               ),
 
               const SizedBox(height: 24),
@@ -1524,9 +1560,10 @@ class ApplicationDetailsPage extends StatelessWidget {
               const SizedBox(height: 12),
 
               if (documents == null)
-                const Text(
-                  'No document details available.',
-                  style: TextStyle(color: grey),
+                _detailCard(
+                  'Document Checklist Status',
+                  (application['document_checklist_status'] ?? 'Submitted')
+                      .toString(),
                 )
               else
                 ...documents.entries.map(

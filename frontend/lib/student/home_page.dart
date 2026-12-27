@@ -4,19 +4,72 @@ import 'package:http/http.dart' as http;
 import 'explore_page.dart';
 import '../core/api_config.dart';
 
-typedef HomeData = ({String name, List<ScholarshipMatch> matches});
+typedef HomeData = ({
+  String name,
+  List<ScholarshipMatch> matches,
+  int profilePercent,
+  String nextHint,
+});
+
+const _profileFields = [
+  ('student_name', 'full name'),
+  ('cgpa', 'CGPA'),
+  ('household_income', 'household income'),
+  ('academic_record', 'academic record'),
+  ('skills', 'skills'),
+  ('extracurricular', 'activities'),
+  ('experience', 'experience'),
+];
 
 Future<HomeData> fetchHomeData() async {
-  final res = await http
-      .post(Uri.parse('$baseUrl/matchmaking/$demoStudentId'))
-      .timeout(const Duration(seconds: 8));
-  if (res.statusCode != 200) throw Exception('Server error ${res.statusCode}');
-  final data = jsonDecode(res.body) as Map<String, dynamic>;
+  final results = await Future.wait([
+    http
+        .post(Uri.parse('$baseUrl/matchmaking/$demoStudentId'))
+        .timeout(const Duration(seconds: 8)),
+    http
+        .get(Uri.parse('$baseUrl/students/$demoStudentId'))
+        .timeout(const Duration(seconds: 8)),
+  ]);
+
+  final matchRes = results[0];
+  final profileRes = results[1];
+
+  if (matchRes.statusCode != 200) {
+    throw Exception('Server error ${matchRes.statusCode}');
+  }
+
+  final data = jsonDecode(matchRes.body) as Map<String, dynamic>;
+
+  int percent = 0;
+  String hint = 'Update your profile to improve matches';
+
+  if (profileRes.statusCode == 200) {
+    final p = jsonDecode(profileRes.body) as Map<String, dynamic>;
+    final missing = <String>[];
+    int filled = 0;
+
+    for (final (key, label) in _profileFields) {
+      final v = p[key];
+      if (v != null && v.toString().trim().isNotEmpty) {
+        filled++;
+      } else {
+        missing.add(label);
+      }
+    }
+
+    percent = (filled * 100 / _profileFields.length).round();
+    hint = missing.isEmpty
+        ? 'Your profile is ready for matching!'
+        : 'Add your ${missing.first}';
+  }
+
   return (
     name: (data['student_name'] ?? 'there') as String,
     matches: (data['matches'] as List)
         .map((m) => ScholarshipMatch.fromJson(m as Map<String, dynamic>))
         .toList(),
+    profilePercent: percent,
+    nextHint: hint,
   );
 }
 
@@ -80,7 +133,8 @@ class _HomePageState extends State<HomePage> {
         ),
       );
 
-  Widget _stat(String value, String label, IconData icon, Color color) => Expanded(
+  Widget _stat(String value, String label, IconData icon, Color color) =>
+      Expanded(
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -111,7 +165,7 @@ class _HomePageState extends State<HomePage> {
         ),
       );
 
-  Widget _profileCard() => InkWell(
+  Widget _profileCard(int percent, String hint) => InkWell(
         onTap: () => widget.onGo(3),
         borderRadius: BorderRadius.circular(16),
         child: Container(
@@ -120,94 +174,108 @@ class _HomePageState extends State<HomePage> {
             color: const Color(0xFFECF8F7),
             borderRadius: BorderRadius.circular(16),
           ),
-          child: const Column(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Complete your profile',
-                style: TextStyle(
+                percent == 100 ? 'Profile complete' : 'Complete your profile',
+                style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Color(0xFF172448),
                 ),
               ),
-              SizedBox(height: 4),
+              const SizedBox(height: 4),
               Text(
-                '80% complete · Add your personal statement',
-                style: TextStyle(fontSize: 12, color: Color(0xFF718E8E)),
+                '$percent% complete · $hint',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF718E8E)),
               ),
-              SizedBox(height: 10),
+              const SizedBox(height: 10),
               LinearProgressIndicator(
-                value: 0.8,
+                value: (percent / 100).clamp(0.0, 1.0),
                 minHeight: 6,
-                backgroundColor: Color(0xFFCEE3E2),
-                color: Color(0xFF0DAB9B),
+                backgroundColor: const Color(0xFFCEE3E2),
+                color: const Color(0xFF0DAB9B),
               ),
             ],
           ),
         ),
       );
 
-  Widget _tile(ScholarshipMatch m) => InkWell(
-        onTap: () => widget.onGo(1),
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE5E7EB)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEEF0F8),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.school_outlined, color: Color(0xFF4355B9)),
+  Widget _tile(ScholarshipMatch m) {
+    final logoUrl = (m.logoUrl ?? '').trim();
+    return InkWell(
+      onTap: () => widget.onGo(1),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEEF0F8),
+                borderRadius: BorderRadius.circular(12),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      m.title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: Color(0xFF172448),
+              child: logoUrl.isEmpty
+                  ? const Icon(Icons.school_outlined, color: Color(0xFF4355B9))
+                  : Image.network(
+                      logoUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.school_outlined,
+                        color: Color(0xFF4355B9),
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${m.amount == null ? '' : 'RM ${m.amount!.round()} · '}'
-                      '${m.deadline ?? 'No deadline'}',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF7D8799)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    m.title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: Color(0xFF172448),
                     ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE0F7F1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '${m.score.toStringAsFixed(1)}%',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF068D78),
                   ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${m.amount == null ? '' : 'RM ${m.amount!.round()} · '}'
+                    '${m.deadline ?? 'No deadline'}',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF7D8799)),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE0F7F1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                '${m.score.toStringAsFixed(1)}%',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF068D78),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -263,11 +331,17 @@ class _HomePageState extends State<HomePage> {
             else ...[
               Row(
                 children: [
-                  _stat(matches.length.toString().padLeft(2, '0'), 'Potential matches',
-                      Icons.auto_awesome_outlined, const Color(0xFF4355B9)),
+                  _stat(
+                    matches.length.toString().padLeft(2, '0'),
+                    'Potential matches',
+                    Icons.auto_awesome_outlined,
+                    const Color(0xFF4355B9),
+                  ),
                   const SizedBox(width: 10),
                   _stat(
-                    matches.isEmpty ? '-' : '${matches.first.score.toStringAsFixed(1)}%',
+                    matches.isEmpty
+                        ? '-'
+                        : '${matches.first.score.toStringAsFixed(1)}%',
                     'Best profile fit',
                     Icons.trending_up,
                     const Color(0xFF0DAB9B),
@@ -275,7 +349,7 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
               const SizedBox(height: 16),
-              _profileCard(),
+              _profileCard(data!.profilePercent, data.nextHint),
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,

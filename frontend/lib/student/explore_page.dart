@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
-
+import 'application_page.dart';
 import '../core/api_config.dart';
 
 // ============================================================
@@ -218,7 +218,7 @@ Future<ScholarshipDetails> fetchScholarshipDetails(int id) async {
 }
 
 // ============================================================
-// API: FETCH APPLIED IDS & SUBMIT APPLICATION
+// API: FETCH APPLIED SCHOLARSHIP IDS
 // ============================================================
 
 Future<Set<int>> fetchAppliedScholarshipIds() async {
@@ -234,27 +234,6 @@ Future<Set<int>> fetchAppliedScholarshipIds() async {
         .toSet();
   } catch (_) {
     return <int>{};
-  }
-}
-
-Future<String?> submitScholarshipApplication(int scholarshipId) async {
-  try {
-    final res = await http
-        .post(
-          Uri.parse('$baseUrl/applications'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'student_ID': demoStudentId,
-            'scholarship_ID': scholarshipId,
-            'document_checklist_status': 'Submitted',
-          }),
-        )
-        .timeout(const Duration(seconds: 8));
-    if (res.statusCode == 200 || res.statusCode == 201) return null;
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    return (data['detail'] ?? 'Could not submit application.').toString();
-  } catch (_) {
-    return 'Unable to connect to server. Is uvicorn running?';
   }
 }
 
@@ -286,7 +265,6 @@ class _ExplorePageState extends State<ExplorePage> {
   String query = '';
 
   Set<int> appliedIds = {};
-  final Set<int> applyingIds = {};
 
   @override
   void initState() {
@@ -300,36 +278,16 @@ class _ExplorePageState extends State<ExplorePage> {
     setState(() => appliedIds = ids);
   }
 
+  // Open New Application form with this scholarship pre-selected.
   Future<void> _apply(ScholarshipMatch m) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Submit Application?'),
-        content: Text('Do you want to apply for "${m.title}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0DAB9B),
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Apply'),
-          ),
-        ],
+    final submitted = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NewApplicationPage(initialScholarshipId: m.id),
       ),
     );
-    if (confirmed != true || !mounted) return;
-
-    setState(() => applyingIds.add(m.id));
-    final error = await submitScholarshipApplication(m.id);
     if (!mounted) return;
-    setState(() => applyingIds.remove(m.id));
-
-    if (error == null) {
+    if (submitted == true) {
       setState(() => appliedIds.add(m.id));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -338,9 +296,7 @@ class _ExplorePageState extends State<ExplorePage> {
         ),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error), backgroundColor: Colors.red),
-      );
+      _loadAppliedIds();
     }
   }
 
@@ -516,7 +472,6 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget _card(ScholarshipMatch m) {
     final expired = isDeadlineExpired(m.deadline);
     final applied = appliedIds.contains(m.id);
-    final applying = applyingIds.contains(m.id);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -670,24 +625,13 @@ class _ExplorePageState extends State<ExplorePage> {
                   child: const Text('View Details'),
                 ),
                 ElevatedButton.icon(
-                  onPressed: (expired || applied || applying)
-                      ? null
-                      : () => _apply(m),
-                  icon: applying
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Icon(
-                          applied
-                              ? Icons.check_circle_outline
-                              : Icons.send_outlined,
-                          size: 16,
-                        ),
+                  onPressed: (expired || applied) ? null : () => _apply(m),
+                  icon: Icon(
+                    applied
+                        ? Icons.check_circle_outline
+                        : Icons.send_outlined,
+                    size: 16,
+                  ),
                   label: Text(
                     applied
                         ? 'Applied'
@@ -846,7 +790,6 @@ class _ScholarshipDetailsPageState
     extends State<ScholarshipDetailsPage> {
   late Future<ScholarshipDetails> future;
   late bool applied = widget.initiallyApplied;
-  bool applying = false;
 
   @override
   void initState() {
@@ -854,36 +797,16 @@ class _ScholarshipDetailsPageState
     future = fetchScholarshipDetails(widget.scholarshipId);
   }
 
+  // Open New Application form with this scholarship pre-selected.
   Future<void> _apply(ScholarshipDetails s) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Submit Application?'),
-        content: Text('Do you want to apply for "${s.title}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0DAB9B),
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Apply'),
-          ),
-        ],
+    final submitted = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NewApplicationPage(initialScholarshipId: s.id),
       ),
     );
-    if (confirmed != true || !mounted) return;
-
-    setState(() => applying = true);
-    final error = await submitScholarshipApplication(s.id);
     if (!mounted) return;
-    setState(() => applying = false);
-
-    if (error == null) {
+    if (submitted == true) {
       setState(() => applied = true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -892,10 +815,6 @@ class _ScholarshipDetailsPageState
         ),
       );
       Navigator.pop(context, true);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error), backgroundColor: Colors.red),
-      );
     }
   }
 
@@ -1192,22 +1111,11 @@ class _ScholarshipDetailsPageState
         SizedBox(
           width: double.infinity,
           child: ElevatedButton.icon(
-            onPressed: (expired || applied || applying)
-                ? null
-                : () => _apply(s),
-            icon: applying
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : Icon(
-                    applied ? Icons.check_circle_outline : Icons.send_outlined,
-                    size: 18,
-                  ),
+            onPressed: (expired || applied) ? null : () => _apply(s),
+            icon: Icon(
+              applied ? Icons.check_circle_outline : Icons.send_outlined,
+              size: 18,
+            ),
             label: Text(
               applied
                   ? 'Already Applied'

@@ -4,9 +4,9 @@ USE compass_db;
 CREATE TABLE STUDENT (
     student_ID INT AUTO_INCREMENT PRIMARY KEY,
     student_name VARCHAR(255) NOT NULL,
-    student_number VARCHAR(50),
+    student_number VARCHAR(50) NULL UNIQUE,
     university VARCHAR(255),
-    email VARCHAR(255),
+    email VARCHAR(255) NULL UNIQUE,
     password_hash VARCHAR(255),
     academic_record TEXT,
     financial_information TEXT,
@@ -22,8 +22,9 @@ CREATE TABLE SPONSORS (
     company_name VARCHAR(255) NOT NULL,
     contact_info VARCHAR(255),
     sponsor_activity TEXT,
-    email VARCHAR(255),
-    password_hash VARCHAR(255)
+    email VARCHAR(255) NULL UNIQUE,
+    password_hash VARCHAR(255),
+    logo_url VARCHAR(500) NULL
 );
 
 CREATE TABLE SCHOLARSHIP (
