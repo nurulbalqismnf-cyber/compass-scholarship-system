@@ -182,6 +182,171 @@ class _SponsorPageState extends State<SponsorPage> {
   }
 
   // ==========================================================
+  // VIEW APPLICANT PROFILE
+  // ==========================================================
+
+  void _showStudentProfile(_Applicant applicant) {
+    final statusColor = _statusColor(applicant.status);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => FutureBuilder<http.Response>(
+        future: http
+            .get(Uri.parse('$baseUrl/students/${applicant.studentId}'))
+            .timeout(const Duration(seconds: 8)),
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const SizedBox(
+              height: 220,
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+
+          if (snap.hasError || snap.data?.statusCode != 200) {
+            return const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Could not load student details. Please try again.',
+                style: TextStyle(color: Color(0xFF7D8799)),
+              ),
+            );
+          }
+
+          final d = jsonDecode(snap.data!.body) as Map<String, dynamic>;
+
+          String show(dynamic v) =>
+              (v == null || v.toString().trim().isEmpty)
+                  ? 'Not provided'
+                  : v.toString();
+
+          Widget item(String label, dynamic value) => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF7D8799),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      show(value),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        height: 1.4,
+                        color: Color(0xFF172448),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.72,
+            maxChildSize: 0.92,
+            minChildSize: 0.4,
+            builder: (_, scrollController) => ListView(
+              controller: scrollController,
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 30),
+              children: [
+                const Text(
+                  'APPLICANT PROFILE',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1,
+                    color: Color(0xFF0DAB9B),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        show(d['student_name'] ?? applicant.name),
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF172448),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE0F7F1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${applicant.score.toStringAsFixed(1)}%',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF068D78),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      applicant.status,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: statusColor,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Divider(),
+                const SizedBox(height: 12),
+                item('Student ID', d['student_number']),
+                item('Email', d['email']),
+                item('CGPA', d['cgpa']),
+                item(
+                  'Household Income',
+                  d['household_income'] == null
+                      ? null
+                      : 'RM ${d['household_income']}',
+                ),
+                item('Academic Record', d['academic_record']),
+                item('Skills', d['skills']),
+                item('Extracurricular Activities', d['extracurricular']),
+                item('Experience', d['experience']),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ==========================================================
   // LOAD APPLICANTS FROM ALL SPONSOR SCHOLARSHIPS
   // ==========================================================
 
@@ -772,40 +937,44 @@ class _SponsorPageState extends State<SponsorPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 17,
-                backgroundColor: const Color(0xFFEEF0F8),
-                child: Text(
-                  '#$rank',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                    color: Color(0xFF4355B9),
+          InkWell(
+            onTap: () => _showStudentProfile(applicant),
+            borderRadius: BorderRadius.circular(8),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 17,
+                  backgroundColor: const Color(0xFFEEF0F8),
+                  child: Text(
+                    '#$rank',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      color: Color(0xFF4355B9),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  applicant.name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: Color(0xFF172448),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    applicant.name,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: Color(0xFF172448),
+                    ),
                   ),
                 ),
-              ),
-              Text(
-                '${applicant.score.toStringAsFixed(1)}%',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0DAB9B),
+                Text(
+                  '${applicant.score.toStringAsFixed(1)}%',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF0DAB9B),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
 
           const SizedBox(height: 10),
@@ -844,6 +1013,15 @@ class _SponsorPageState extends State<SponsorPage> {
             spacing: 7,
             runSpacing: 7,
             children: [
+              OutlinedButton.icon(
+                onPressed: () => _showStudentProfile(applicant),
+                icon: const Icon(
+                  Icons.person_outline,
+                  size: 15,
+                ),
+                label: const Text('View Profile'),
+              ),
+
               OutlinedButton.icon(
                 onPressed: applicant.status == 'Shortlisted'
                     ? null

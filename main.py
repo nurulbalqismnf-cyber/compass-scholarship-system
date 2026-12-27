@@ -115,6 +115,9 @@ class SponsorRegistration(BaseModel):
 class SponsorLogin(BaseModel):
     email: str = Field(min_length=1, max_length=255)
     password: str = Field(min_length=1)
+    company_name: Optional[str] = None
+    contact_info: Optional[str] = None
+    sponsor_activity: Optional[str] = None
 
 
 # =====================================================
@@ -484,6 +487,108 @@ def login_sponsor(sponsor: SponsorLogin):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
+# =====================================================
+# SPONSOR PROFILE
+# =====================================================
+
+@app.get("/sponsors/{sponsor_id}")
+def get_sponsor(sponsor_id: int):
+
+    try:
+        with engine.connect() as connection:
+
+            s = connection.execute(text("""
+                SELECT
+                    sponsor_ID,
+                    company_name,
+                    contact_info,
+                    sponsor_activity,
+                    email
+                FROM SPONSORS
+                WHERE sponsor_ID = :sid
+            """), {"sid": sponsor_id}).mappings().first()
+
+            if s is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Sponsor not found"
+                )
+
+            return dict(s)
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/sponsors/{sponsor_id}")
+def update_sponsor(sponsor_id: int, profile: SponsorProfile):
+
+    try:
+        data = profile.model_dump(exclude_unset=True)
+
+        if not data:
+            raise HTTPException(
+                status_code=400,
+                detail="Nothing to update"
+            )
+
+        if (
+            "company_name" in data
+            and not (data["company_name"] or "").strip()
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Company name cannot be empty"
+            )
+
+        set_sql = ", ".join(
+            f"{k} = :{k}"
+            for k in data
+        )
+
+        with engine.begin() as connection:
+
+            exists = connection.execute(
+                text("""
+                    SELECT 1
+                    FROM SPONSORS
+                    WHERE sponsor_ID = :sid
+                """),
+                {"sid": sponsor_id}
+            ).fetchone()
+
+            if exists is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Sponsor not found"
+                )
+
+            connection.execute(
+                text(f"""
+                    UPDATE SPONSORS
+                    SET {set_sql}
+                    WHERE sponsor_ID = :sid
+                """),
+                {
+                    **data,
+                    "sid": sponsor_id
+                }
+            )
+
+        return {
+            "status": "Success",
+            "message": "Sponsor profile updated"
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 # =====================================================
 # AI MATCHMAKING
