@@ -246,6 +246,7 @@ def register_student(student: StudentRegistration):
 
         with engine.begin() as connection:
 
+            #rejecting duplicate email addresses during student registration
             existing_email = connection.execute(
                 text("""
                     SELECT student_ID
@@ -1342,6 +1343,15 @@ def update_application_status(
             status_code=400,
             detail="Invalid application status."
         )
+
+    connection.execute(
+    text("""
+        UPDATE APPLICATION
+        SET tracking_status = :status
+        WHERE application_ID = :application_id
+    """),
+    {"status": new_status, "application_id": application_id}
+    )
 
     try:
         with engine.begin() as connection:
