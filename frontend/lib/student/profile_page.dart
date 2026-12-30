@@ -66,6 +66,7 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+//validate cgpa and household income before saving profile
   Future<void> _save() async {
     final cgpa = double.tryParse(ctrls['cgpa']!.text.trim());
     final income = double.tryParse(ctrls['household_income']!.text.trim());
@@ -107,6 +108,8 @@ class _ProfilePageState extends State<ProfilePage> {
         editing = false;
         saving = false;
       });
+
+      //refresh AI matches immediately sfter saving profile
       widget.onSaved();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profile saved! Here are your matched scholarships.')),

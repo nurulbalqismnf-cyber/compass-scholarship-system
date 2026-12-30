@@ -151,8 +151,8 @@ app = FastAPI(title="Compass AI Matchmaking API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -1343,15 +1343,6 @@ def update_application_status(
             status_code=400,
             detail="Invalid application status."
         )
-
-    connection.execute(
-    text("""
-        UPDATE APPLICATION
-        SET tracking_status = :status
-        WHERE application_ID = :application_id
-    """),
-    {"status": new_status, "application_id": application_id}
-    )
 
     try:
         with engine.begin() as connection:

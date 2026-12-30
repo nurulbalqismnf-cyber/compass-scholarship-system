@@ -102,6 +102,7 @@ class _RegisterPageState extends State<RegisterPage> {
           return 'Please enter $label';
         }
 
+//validate email format, apssword length, and configuration
         if (label == 'Email Address') {
           final emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
